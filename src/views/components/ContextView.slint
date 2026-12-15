@@ -1,0 +1,39 @@
+
+import { DriveCard, DriveStruct } from "driveCard.slint";
+import { VerticalBox, ScrollView } from "std-widgets.slint";
+export component ContextView inherits Rectangle{
+
+    in property <[DriveStruct]> drives;
+
+    x: 60px;
+    y: 49px;
+    width: 300px;
+    height: 100%;
+    background: #111111;
+    border-color: #3C3C3C;
+    border-width: 1px;
+
+
+    ScrollView {
+        content-height: drives.length * 70px;
+
+        VerticalLayout {
+            spacing: 5px;
+            alignment: LayoutAlignment.start;
+            padding-top: 15px;
+            padding-left: 8px;
+            padding-right: 8px;
+
+            for drive[i] in drives : DriveCard {
+                letter: drive.letter;
+                size: drive.size;
+                available_space: drive.available_space;
+                type: drive.drive-type;
+            }
+
+        }
+        
+    }
+    
+
+}

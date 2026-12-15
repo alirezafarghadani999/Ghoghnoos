@@ -1,0 +1,87 @@
+export component MenuBar inherits Rectangle {
+
+    x: 0;
+    y: 49px;
+    width: 60px;
+    height: 100%;
+    background: #111111;
+    border-color: #3C3C3C;
+    border-width: 1px;
+
+    selection := Rectangle {
+        width: 45px;
+        height: 45px;
+        x: explore.x - 10px;
+        y: explore.y - 10px;
+        background: #202020;
+        border-radius: 11px;
+        border-color: #ADADAD;
+        border-width: 1px;
+        animate y {
+            duration: 300ms;
+            easing: ease-in-out;
+             
+        }
+    }
+
+    VerticalLayout {
+        spacing: 30px;
+        padding-top: 30px;
+        cross-axis-alignment: center;
+
+        explore:= Image {
+            source: @image-url("../../static/menuIcons/Explore.svg");
+            width: 24px;
+            height: 24px;
+            image-fit: contain;
+            colorize: #ffffff;
+
+            TouchArea{
+                clicked => {
+                    selection.y = explore.y - 10px;
+                }
+            }
+        }
+
+        folders:= Image {
+            source: @image-url("../../static/menuIcons/Folders.svg");
+            width: 24px;
+            height: 24px;
+            image-fit: contain;
+            colorize: #ffffff;
+
+            TouchArea{
+                clicked => {
+                    selection.y = folders.y - 10px;
+                }
+            }
+        }
+
+        files:= Image {
+            source: @image-url("../../static/menuIcons/Files.svg");
+            width: 24px;
+            height: 24px;
+            image-fit: contain;
+            colorize: #a1a1a1;
+            TouchArea{
+                clicked => {
+                    selection.y = files.y - 10px;
+                }
+            }
+        }
+
+        suggestion:= Image {
+            source: @image-url("../../static/menuIcons/Suggestions.svg");
+            width: 24px;
+            height: 24px;
+            image-fit: contain;
+            colorize: #a1a1a1;
+            TouchArea{
+                clicked => {
+                    selection.y = suggestion.y - 10px;
+                }
+            }
+        }
+    }
+
+}

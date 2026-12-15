@@ -1,0 +1,23 @@
+import "../static/fonts/JacquardaBastarda9-Regular.ttf";
+import { Header } from "components/Header.slint";
+import { ContextView } from "components/ContextView.slint";
+import { MenuBar } from "components/MenuBar.slint";
+import { DriveStruct } from "components/driveCard.slint";
+
+export component Dashboard inherits Window {
+    background: #0C0C0C;
+    min-width: 640px;
+    min-height: 416px;
+
+    in property <[DriveStruct]> drives;
+
+    Header {}
+
+    ContextView {
+        drives: root.drives;
+    }
+    
+    MenuBar {}
+
+}
+
