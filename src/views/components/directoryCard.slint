@@ -1,0 +1,32 @@
+export struct DirectoryStruct {
+    name: string,
+    path: string,
+}
+export component DirectoryCard inherits Rectangle{
+    width: 100%;
+    height: 24px;
+    in property <DirectoryStruct> Directory;
+    
+    ts := TouchArea{}
+
+    states [
+        visible when ts.has-hover : {
+            root.background: #282828;
+        }
+    ]
+
+    HorizontalLayout {
+        alignment: start;
+        cross-axis-alignment: center;
+        spacing: 10px;
+        padding-left: 10px;
+
+            Image {
+                source: @image-url("../../static/icons/directoryIcon.svg");
+            }
+            
+            Text {
+                text: Directory.name;
+            }
+    }
+}

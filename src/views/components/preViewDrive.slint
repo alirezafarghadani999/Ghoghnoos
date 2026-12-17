@@ -1,0 +1,141 @@
+component DiskUsageIcon inherits Rectangle {
+    in property <float> progress: 0.2;   // بین ۰ تا ۱
+
+    width: 30px;
+    height: 30px;
+
+    // پس‌زمینه‌ی دایره
+    Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: self.width / 2;
+        background: #3A3A3A;
+    }
+
+    path := Path {
+        width: 30px;
+        height: 30px;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: #ffffff;
+        stroke-width: 18px;          // به واحد viewbox (نه px)
+
+        property <float> r: 41;    // 50 - stroke-width/2
+        property <float> p: min(0.9999, max(0.0001, root.progress));
+        property <angle> a: p * 360deg;
+
+        // شروع از بالا (ساعت ۱۲)
+        MoveTo { x: 50; y: 50 - path.r; }
+
+        ArcTo {
+            radius-x: path.r;
+            radius-y: path.r;
+            x: 50 + path.r * sin(path.a);
+            y: 50 - path.r * cos(path.a);
+            sweep: true;                       // ساعت‌گرد
+            large-arc: path.p > 0.5;
+        }
+    }
+
+    // سوراخ وسط
+    Rectangle {
+        width: 10px;
+        height: 10px;
+        border-radius: self.width / 2;
+        background: #111111;
+    }
+}
+
+import "../../static/fonts/ABeeZee-Regular.ttf";
+import { DriveStruct } from "driveCard.slint";
+export component preViewDrive inherits Rectangle {
+
+    in property <DriveStruct> drive;
+
+    callback back2DriveView();
+    
+    property <float> progress:  drive.size > 0
+    ? (drive.size - drive.available_space) / drive.size
+    : 0;
+
+    ta := TouchArea {
+        clicked => {
+            
+            root.back2DriveView();
+        }
+    }
+
+    states [ 
+            visible when ta.has-hover: { 
+                box.background: #1F1F1F;
+            }
+    ]
+
+    box:=Rectangle {
+        width: parent.width;
+        min-height: 55px;
+        border-color: #575757;
+        border-width: 1px;
+        background: #1f1f1f00;
+
+        animate background {
+            duration: 250ms;
+        }
+    }
+
+    HorizontalLayout {
+
+        padding-left: 15px;
+        padding-top: 12px;
+        spacing: 10px;
+
+        DiskUsageIcon {
+            progress: progress;
+        }
+        VerticalLayout {
+            height: 100%;
+            alignment: LayoutAlignment.start;
+            horizontal-stretch: 2;
+            Text {
+                font-family: "ABeeZee";
+                font-size: 16px;
+                text : drive.letter+":/";
+            }
+            Text {
+                font-family: "ABeeZee";
+                font-size: 10px;
+                color: #979797;
+                text : drive.drive-type;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: end;
+            HorizontalLayout {
+                alignment: end;
+                padding-right: 20px;
+                padding-bottom: 5px;
+                Text {
+                    font-family: "ABeeZee";
+                    font-size: 10px;
+                    color: #979797;
+                    text : drive.size + "GB";
+                }
+                Text {
+                    font-family: "ABeeZee";
+                    font-size: 10px;
+                    color: #979797;
+                    text : "/";
+                }
+                Text {
+                    font-family: "ABeeZee";
+                    font-size: 10px;
+                    color: #979797;
+                    text : drive.size - drive.available_space + "GB";
+                }
+            }
+        }
+
+    }
+    
+}

@@ -1,20 +1,51 @@
 import "../static/fonts/JacquardaBastarda9-Regular.ttf";
-import { Header } from "components/Header.slint";
-import { ContextView } from "components/ContextView.slint";
-import { MenuBar } from "components/MenuBar.slint";
+import { Header } from "components/views/Header.slint";
+import { ContextView } from "components/views/ContextView.slint";
+import { MenuBar } from "components/views/MenuBar.slint";
 import { DriveStruct } from "components/driveCard.slint";
+import { FileStruct } from "components/FileCard.slint";
+import { DirectoryStruct } from "components/directoryCard.slint";
 
 export component Dashboard inherits Window {
     background: #0C0C0C;
     min-width: 640px;
     min-height: 416px;
 
+    
+    in property <int> ViewID : -1;
+    callback ViewID_changed(int);
+
+    changed ViewID => {
+        root.ViewID_changed(root.ViewID);
+    }
+    
+    in property <int> selectedDriveID;
+
     in property <[DriveStruct]> drives;
+    callback selectDrive(driveData: DriveStruct);
+
+    callback back2DriveView();
+
+    in property <[FileStruct]> files;
+    in property <[DirectoryStruct]> directories;
 
     Header {}
 
     ContextView {
+        ViewID: root.ViewID;
+        selectedDriveID: selectedDriveID;
+        
         drives: root.drives;
+        selectDrive(driveData) => {
+            root.selectDrive(driveData);
+        }
+
+        files: files;
+        directories: directories;
+        back2DriveView => {
+            root.back2DriveView();
+        }
+
     }
     
     MenuBar {}

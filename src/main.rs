@@ -1,17 +1,16 @@
 use std::path::PathBuf;
 use slint::SharedString;
 
-use crate::models::drive::{self, DriveType};
+use crate::{controllers::{DashboardController, lib::ContextViews::{ContextViews, Explore::DrivesView}}, models::drive::{self, DriveType}};
 
 mod models;
 mod services;
+mod controllers;
 
 slint::include_modules!();
 
 fn main() {
     
-    let mut a= services::ListStorageDetailService::ListStorageDetailService;
-    let s = a.GetDrives();
     // let ss = a.GetDirectories(PathBuf::from("C:\\"));
     // let sss = a.GetFile(PathBuf::from("C:\\"));
 
@@ -42,27 +41,13 @@ fn main() {
     // }
 
 
-    let app = Dashboard::new().unwrap();
-    let drive_model = std::rc::Rc::new(
-        slint::VecModel::from(
-            s.iter()
-                .map(|f| DriveStruct {
-                    drive_type: SharedString::from(
-                        match f.drive_type {
-                            DriveType::SSD => "SSD",
-                            DriveType::HDD => "HDD",
-                            DriveType::Unknown => "?",
-                        }
-                    ),
-                    letter: SharedString::from(f.letter.to_string()),
-                    size: (f.size / 1024) as i32,
-                    available_space: (f.available_space / 1024) as i32,
-                })
-                .collect::<Vec<_>>()
-        )
-    );
+    // let app = Dashboard::new().unwrap();
 
-    app.set_drives(drive_model.clone().into());
-    app.run().unwrap();
+    // app.run().unwrap();
 
+    let dashboard = DashboardController::DashboardController{
+        ContextView: ContextViews::ExploreView(DrivesView),
+    };
+    dashboard.show();
+    
 }

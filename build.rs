@@ -1,3 +1,4 @@
 fn main() {
-    slint_build::compile("src/views/DashboardView.slint").unwrap();
+    slint_build::compile("src/views/DashboardView.slint")
+        .expect("Slint UI compilation failed");
 }

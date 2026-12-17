@@ -1,10 +1,10 @@
 export struct DriveStruct {
+    ID: int,
     drive_type: string,
     letter: string,
     size: int,
     available_space: int,
 }
-
 
 component DiskUsageIcon inherits Rectangle {
     in property <float> progress: 0.2;   // بین ۰ تا ۱
@@ -57,16 +57,20 @@ component DiskUsageIcon inherits Rectangle {
 import "../../static/fonts/ABeeZee-Regular.ttf";
 export component DriveCard inherits Rectangle {
 
-    in property <string> letter: "?";
-    in property <string> type: "?";
-    in property <int> size:15;
-    in property <int> available_space:10;
+    in property <DriveStruct> drive;
+
+    callback selectDrive(driveData: DriveStruct);
     
-    property <float> progress:  size > 0
-    ? (size - available_space) / size
+    property <float> progress:  drive.size > 0
+    ? (drive.size - drive.available_space) / drive.size
     : 0;
 
-    ta := TouchArea {}
+    ta := TouchArea {
+        clicked => {
+            
+            root.selectDrive( root.drive );
+        }
+    }
 
     states [ 
             visible when ta.has-hover: { 
@@ -103,13 +107,13 @@ export component DriveCard inherits Rectangle {
             Text {
                 font-family: "ABeeZee";
                 font-size: 16px;
-                text : letter+":/";
+                text : drive.letter+":/";
             }
             Text {
                 font-family: "ABeeZee";
                 font-size: 10px;
                 color: #979797;
-                text : type;
+                text : drive.drive-type;
             }
         }
         VerticalLayout {
@@ -123,7 +127,7 @@ export component DriveCard inherits Rectangle {
                     font-family: "ABeeZee";
                     font-size: 10px;
                     color: #979797;
-                    text : size + "GB";
+                    text : drive.size + "GB";
                 }
                 Text {
                     font-family: "ABeeZee";
@@ -135,7 +139,7 @@ export component DriveCard inherits Rectangle {
                     font-family: "ABeeZee";
                     font-size: 10px;
                     color: #979797;
-                    text : size - available_space + "GB";
+                    text : drive.size - drive.available_space + "GB";
                 }
             }
         }

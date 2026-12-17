@@ -1,0 +1,93 @@
+
+import { DriveCard, DriveStruct } from "../driveCard.slint";
+import { VerticalBox, ScrollView } from "std-widgets.slint";
+import { FileStruct, FileCard } from "../FileCard.slint";
+import { DirectoryStruct, DirectoryCard } from "../directoryCard.slint";
+import { preViewDrive } from "../preViewDrive.slint";
+export component ContextView inherits Rectangle{
+
+    
+    in property <int> ViewID : -1;
+    
+    in property <[DriveStruct]> drives;
+    callback selectDrive(driveData : DriveStruct);
+
+    callback back2DriveView();
+
+    in property <[FileStruct]> files;
+    in property <[DirectoryStruct]> directories;
+
+    in property <int> selectedDriveID;
+
+    x: 60px;
+    y: 49px;
+    width: 300px;
+    height: 100%;
+    background: #111111;
+    border-color: #3C3C3C;
+    border-width: 1px;
+
+
+    
+
+    if root.ViewID == 0 : ScrollView {
+        content-height: drives.length * 70px;
+        
+        VerticalLayout {
+            spacing: 5px;
+            alignment: LayoutAlignment.start;
+            padding-top: 15px;
+            padding-left: 8px;
+            padding-right: 8px;
+
+            for drive[i] in drives : DriveCard {
+                drive: drive;
+
+                selectDrive(driveData) => {
+                    root.selectDrive(driveData);
+                }
+
+            }
+
+        }
+        
+    }
+
+    if root.ViewID == 1: VerticalLayout {
+        
+        preViewDrive {
+            drive: drives[selectedDriveID];
+            padding-top: 20px;
+            height: 60px;
+            vertical-stretch: 0;
+
+            back2DriveView => {
+                root.back2DriveView();
+            }
+        }
+
+        ScrollView {
+                
+            content-height: ( ( files.length + directories.length ) * 30px ) + 50px; 
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: 5px;
+                alignment: LayoutAlignment.start;
+                padding-top: 15px;
+                padding-left: 8px;
+                padding-right: 8px;
+
+                for dir[i] in directories: DirectoryCard {
+                    Directory: dir;
+                }
+
+                for file[i] in files: FileCard {
+                    file: file;
+                }
+            }
+        }
+    }
+    
+
+}
