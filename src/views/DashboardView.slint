@@ -1,54 +1,42 @@
 import "../static/fonts/JacquardaBastarda9-Regular.ttf";
+import "../static/fonts/ABeeZee-Regular.ttf";
 import { Header } from "components/views/Header.slint";
 import { ContextView } from "components/views/ContextView.slint";
 import { MenuBar } from "components/views/MenuBar.slint";
-import { DriveStruct } from "components/driveCard.slint";
-import { FileStruct } from "components/FileCard.slint";
-import { DirectoryStruct } from "components/directoryCard.slint";
+import { WorkspaceView } from "components/views/WorkspaceView.slint";
+import { Store, Actions } from "store.slint";
+
+// Globals + structs the Rust side needs.
+export { Store, Actions }
 
 export component Dashboard inherits Window {
+    title: "Ghoghnoos";
     background: #0C0C0C;
-    min-width: 640px;
-    min-height: 416px;
+    min-width: 900px;
+    min-height: 580px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
 
-    
-    in property <int> ViewID : -1;
-    callback ViewID_changed(int);
+    Header { }
 
-    changed ViewID => {
-        root.ViewID_changed(root.ViewID);
+    MenuBar {
+        x: 0;
+        y: 49px;
+        width: 72px;
+        height: root.height - 49px;
     }
-    
-    in property <int> selectedDriveID;
-
-    in property <[DriveStruct]> drives;
-    callback selectDrive(driveData: DriveStruct);
-
-    callback back2DriveView();
-
-    in property <[FileStruct]> files;
-    in property <[DirectoryStruct]> directories;
-
-    Header {}
 
     ContextView {
-        ViewID: root.ViewID;
-        selectedDriveID: selectedDriveID;
-        
-        drives: root.drives;
-        selectDrive(driveData) => {
-            root.selectDrive(driveData);
-        }
-
-        files: files;
-        directories: directories;
-        back2DriveView => {
-            root.back2DriveView();
-        }
-
+        x: 72px;
+        y: 49px;
+        width: 320px;
+        height: root.height - 49px;
     }
-    
-    MenuBar {}
 
+    WorkspaceView {
+        x: 392px;
+        y: 49px;
+        width: root.width - 392px;
+        height: root.height - 49px;
+    }
 }
-

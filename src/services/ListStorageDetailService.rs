@@ -1,87 +1,93 @@
-use std::{fs::{ read_dir}, path::PathBuf};
+use std::{fs::read_dir, path::PathBuf, time::UNIX_EPOCH};
 
-use crate::models::{self, directory::Directory, drive::{self, Drive}, file::File};
-use sysinfo::Disks;
+use sysinfo::{DiskKind, Disks};
+
+use crate::models::{
+    category::Category,
+    directory::Directory,
+    drive::{Drive, DriveType},
+    file::File,
+};
 
 pub struct ListStorageDetailService;
 
-impl ListStorageDetailService{
-
+impl ListStorageDetailService {
     pub fn GetDrives(&self) -> Vec<Drive> {
-        
-        let Ok(disks) = Disks::new_with_refreshed_list() else {
-            return Vec::new();
-        };
-
+        let disks = Disks::new_with_refreshed_list();
         let mut drives: Vec<Drive> = Vec::new();
 
-        for disk in &disks {
-
-            drives.push(drive::Drive { 
+        for disk in disks.list() {
+            if disk.total_space() == 0 {
+                continue;
+            }
+            let mount = disk.mount_point().to_path_buf();
+            if drives.iter().any(|d| d.mount == mount) {
+                continue;
+            }
+            drives.push(Drive {
                 drive_type: match disk.kind() {
-                    sysinfo::DiskKind::SSD => drive::DriveType::SSD,
-                    sysinfo::DiskKind::HDD => drive::DriveType::HDD,
-                    _ => drive::DriveType::Unknown,
+                    DiskKind::SSD => DriveType::SSD,
+                    DiskKind::HDD => DriveType::HDD,
+                    _ => DriveType::Unknown,
                 },
-                letter: disk.mount_point().to_str().and_then(|ch| ch.chars().next()).unwrap_or('?'),
-                size: (disk.total_space() / (1024 * 1024)) as u32,
-                available_space: (disk.available_space() / (1024*1024)) as u32 
+                letter: mount.to_str().and_then(|s| s.chars().next()).unwrap_or('?'),
+                mount,
+                size: disk.total_space(),
+                available_space: disk.available_space(),
             });
         }
+        drives.sort_by(|a, b| a.mount.cmp(&b.mount));
         drives
     }
 
-    pub fn GetDirectories(&self, path: PathBuf) -> Vec<Directory>{
-        let Ok(dirs) = read_dir(path) else {
-            return Vec::new();
-        };
-
-        let mut directories: Vec<Directory> = Vec::new();
-
-        for dir in dirs {
-            let Ok(ok_dir) = dir else {
-                continue;
-            };
-            if ok_dir.path().is_dir() {
-
-                directories.push(
-                    Directory { 
-                        name: String::from(ok_dir.file_name().to_str().unwrap_or("?")),
-                        path: ok_dir.path() }
-                    );    
-                }
-            }
-
-        directories
-
+    /// Immediate sub-folders (explorer: nothing is hidden here).
+    pub fn GetDirectories(&self, path: PathBuf) -> Vec<Directory> {
+        self.List(path).0
     }
 
+    /// Immediate files.
     pub fn GetFile(&self, path: PathBuf) -> Vec<File> {
-        let Ok(files) =read_dir(path) else {
-            return Vec::new();
+        self.List(path).1
+    }
+
+    /// Both lists with a single directory read, sorted A-Z.
+    pub fn List(&self, path: PathBuf) -> (Vec<Directory>, Vec<File>) {
+        let Ok(entries) = read_dir(&path) else {
+            return (Vec::new(), Vec::new());
         };
+        let mut dirs = Vec::new();
+        let mut files = Vec::new();
 
-        let mut vec_files: Vec<File> = Vec::new();
-
-        for file in files {
-            let Ok(ok_file) = file else {
-                continue;
-            };
-            if ok_file.path().is_file() {
-
-                vec_files.push(
-                    File {
-                        name: String::from(ok_file.file_name().to_str().unwrap_or("?")),
-                        size: ok_file.metadata().map(|op| op.len() as u32).unwrap_or(0),
-                        path: ok_file.path(),
-                        extension: String::from( ok_file.path().extension().and_then(|f| f.to_str()).unwrap_or("?") )
-                        }
-                );    
+        for entry in entries.flatten() {
+            let Ok(ft) = entry.file_type() else { continue };
+            let name = entry.file_name().to_string_lossy().to_string();
+            let p = entry.path();
+            if ft.is_dir() {
+                dirs.push(Directory { name, path: p, depth: 0, total_files: 0, direct_files: 0, size: 0 });
+            } else if ft.is_file() {
+                let md = entry.metadata().ok();
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_lowercase())
+                    .unwrap_or_default();
+                files.push(File {
+                    name,
+                    size: md.as_ref().map(|m| m.len()).unwrap_or(0),
+                    modified: md
+                        .and_then(|m| m.modified().ok())
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0),
+                    category: Category::from_ext(&ext),
+                    extension: ext,
+                    path: p,
+                    dup: false,
+                });
             }
         }
-        vec_files
-
+        dirs.sort_by_key(|d| d.name.to_lowercase());
+        files.sort_by_key(|f| f.name.to_lowercase());
+        (dirs, files)
     }
-
 }
-    

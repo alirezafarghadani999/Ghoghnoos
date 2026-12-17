@@ -1,53 +1,20 @@
-use std::path::PathBuf;
-use slint::SharedString;
+#![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables)]
+#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
-use crate::{controllers::{DashboardController, lib::ContextViews::{ContextViews, Explore::DrivesView}}, models::drive::{self, DriveType}};
+use crate::controllers::{
+    lib::ContextViews::{ContextViews, Explore::DrivesView},
+    DashboardController,
+};
 
+mod controllers;
 mod models;
 mod services;
-mod controllers;
 
 slint::include_modules!();
 
 fn main() {
-    
-    // let ss = a.GetDirectories(PathBuf::from("C:\\"));
-    // let sss = a.GetFile(PathBuf::from("C:\\"));
-
-    
-    // for b in &s{
-
-    //     println!("{}: {} {}/{}",
-    //         b.letter,
-    //         match b.drive_type {
-    //         drive::DriveType::HDD => "HDD",
-    //         drive::DriveType::SSD => "SSD",
-    //         drive::DriveType::Unknown => "Unknown",
-    //     },
-    //     b.size,b.free_space);
-    // }
-
-    // for b in &ss{
-
-    //     println!("{}: {:?}" ,b.name,b.path);
-    // }
-
-    // for b in &sss{
-    //     println!("{}: {:?} {} | {}",
-    //         b.name,
-    //         b.path,
-    //         b.size,
-    //         b.extension);
-    // }
-
-
-    // let app = Dashboard::new().unwrap();
-
-    // app.run().unwrap();
-
-    let dashboard = DashboardController::DashboardController{
+    let dashboard = DashboardController::DashboardController {
         ContextView: ContextViews::ExploreView(DrivesView),
     };
     dashboard.show();
-    
 }

@@ -1,0 +1,590 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { DriveStruct, WFolderStruct, ItemStruct } from "../../structs.slint";
+import { DiskUsageIcon } from "../diskUsageIcon.slint";
+import { UiText, Icon, IconButton, TextButton, Field, Appear } from "../common.slint";
+import { Icons } from "../icons.slint";
+import { TemplateEditor } from "TemplateEditor.slint";
+
+// ---------- drive pill (target drive selector) ----------
+component DrivePill inherits Rectangle {
+    in property <DriveStruct> drive;
+    in property <bool> selected;
+    callback clicked();
+
+    width: 124px;
+    height: 54px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: !root.selected && ta.has-hover ? Theme.border-strong : (root.selected ? transparent : Theme.border);
+    animate border-color { duration: Store.reduce-motion ? 1ms : 200ms; }
+
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 8px;
+        spacing: 9px;
+        DiskUsageIcon {
+            size: 26px;
+            progress: root.drive.ratio;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            UiText { text: root.drive.title; font-size: 14px; color: root.selected ? Theme.text : #D0D0D0; }
+            UiText {
+                text: root.drive.planned-text;
+                font-size: 9px;
+                color: root.drive.planned-count > 0 ? Theme.text : Theme.text-faint;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// ---------- breadcrumb ----------
+component Crumb inherits Rectangle {
+    in property <string> name;
+    in property <int> target-id;
+    in property <bool> last;
+    callback clicked();
+
+    height: 26px;
+    min-width: lay.min-width;
+    preferred-width: lay.preferred-width;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: da.has-drag ? Theme.selected-border : transparent;
+    background: da.has-drag ? Theme.selected : (ta.has-hover && !root.last ? Theme.hover : transparent);
+    animate background, border-color { duration: Store.reduce-motion ? 1ms : 160ms; }
+
+    da := DropArea {
+        can-drop(event) => {
+            return Actions.accepts-drop(event.data, root.target-id) ? event.proposed-action : DragAction.none;
+        }
+        dropped(event) => {
+            Actions.drop-on(event.data, root.target-id);
+            return event.proposed-action;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.last ? MouseCursor.default : MouseCursor.pointer;
+        clicked => { if (!root.last) { root.clicked(); } }
+    }
+    lay := HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        UiText {
+            text: root.name;
+            font-size: root.last ? 14px : 12px;
+            color: root.last ? Theme.text : Theme.text-dim;
+        }
+    }
+}
+
+// ---------- virtual folder tile ----------
+component FolderTile inherits Rectangle {
+    in property <WFolderStruct> folder;
+    property <bool> renaming: false;
+    property <bool> shown: false;
+    callback open();
+
+    width: 164px;
+    height: 80px;
+    opacity: root.shown ? 1 : 0;
+    transform-scale: Store.reduce-motion ? 1 : (da.has-drag ? 1.055 : (ta.has-hover ? 1.025 : (root.shown ? 1 : 0.92)));
+    animate opacity { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-out; }
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 240ms; easing: ease-out; }
+    Timer {
+        running: !root.shown;
+        interval: Store.reduce-motion ? 1ms : 55ms + ( Math.mod( root.folder.id , 6 ) ) * 28ms;
+        triggered => { root.shown = true; }
+    }
+
+    DragArea {
+        allow-move: true;
+        data: Actions.make-drag("V|" + root.folder.id);
+        drag-image: @image-url("../../../static/icons/directoryIcon.svg");
+
+        da := DropArea {
+            can-drop(event) => {
+                return Actions.accepts-drop(event.data, root.folder.id) ? event.proposed-action : DragAction.none;
+            }
+            dropped(event) => {
+                Actions.drop-on(event.data, root.folder.id);
+                return event.proposed-action;
+            }
+
+            Rectangle {
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: da.has-drag ? Theme.selected-border : (ta.has-hover ? Theme.border-strong : #2E2E2E);
+                background: da.has-drag ? Theme.selected : (ta.has-hover ? Theme.card-hover : Theme.card);
+                animate background, border-color { duration: Store.reduce-motion ? 1ms : 220ms; }
+            }
+
+            ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { if (!root.renaming) { root.open(); } }
+            }
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 3px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 7px;
+                        background: #FFFFFF14;
+                        Image {
+                            source: @image-url("../../../static/icons/directoryIcon.svg");
+                            colorize: #E0E0E0;
+                            width: 13px;
+                            height: 11px;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    UiText {
+                        text: root.folder.size-text;
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: right;
+                        opacity: (ta.has-hover || ren.hovered || del.hovered) ? 0 : 1;
+                        animate opacity { duration: Store.reduce-motion ? 1ms : 120ms; }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+                if !root.renaming : Text {
+                    text: root.folder.name;
+                    color: #FFFFFF;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+                if root.renaming : Field {
+                    text: root.folder.name;
+                    autofocus: true;
+                    accepted(t) => {
+                        root.renaming = false;
+                        Actions.ws-rename-folder(root.folder.id, t);
+                    }
+                    canceled => { root.renaming = false; }
+                }
+                UiText {
+                    text: root.folder.count-text;
+                    font-size: 9px;
+                    color: Theme.text-faint;
+                }
+            }
+
+            if da.has-drag && Store.drag-hints-visible : Rectangle {
+                x: 8px;
+                y: parent.height - 30px;
+                width: parent.width - 16px;
+                height: 22px;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Theme.selected-border;
+                background: #101010E8;
+                opacity: Store.reduce-motion ? 1 : 0.82 + 0.18 * sin(360deg * animation-tick() / 0.8s);
+                VerticalLayout {
+                    alignment: center;
+                    UiText { text: "Drop to place here"; font-size: 9px; horizontal-alignment: center; }
+                }
+            }
+
+            // hover actions
+            HorizontalLayout {
+                x: parent.width - self.preferred-width - 8px;
+                y: 8px;
+                height: 22px;
+                spacing: 2px;
+                opacity: (ta.has-hover || ren.hovered || del.hovered) && !root.renaming ? 1 : 0;
+                visible: self.opacity > 0.01;
+                animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+                ren := IconButton { d: Icons.pencil; clicked => { root.renaming = true; } }
+                del := IconButton { d: Icons.trash; clicked => { Actions.ws-delete-folder(root.folder.id); } }
+            }
+        }
+    }
+}
+
+// ---------- staged item row ----------
+component ItemRow inherits Appear {
+    in property <ItemStruct> item;
+    height: Store.compact-mode ? 27px : 34px;
+
+    DragArea {
+        allow-move: true;
+        data: Actions.make-drag("W|" + root.item.id);
+        drag-image: root.item.is-dir ? @image-url("../../../static/icons/directoryIcon.svg") : @image-url("../../../static/icons/fileIcon.svg");
+
+        Rectangle {
+            border-radius: 7px;
+            background: ts.has-hover ? Theme.card-hover : transparent;
+            animate background { duration: Store.reduce-motion ? 1ms : 170ms; }
+        }
+        ts := TouchArea { }
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 10px;
+            cross-axis-alignment: center;
+            Image {
+                source: root.item.is-dir ? @image-url("../../../static/icons/directoryIcon.svg") : @image-url("../../../static/icons/fileIcon.svg");
+                colorize: root.item.is-dir ? #C9C9C9 : #8A8A8A;
+            }
+            Text {
+                text: root.item.name;
+                color: #FFFFFF;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.item.tag == "clash" : Rectangle {
+                width: 52px;
+                height: 16px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.selected-border;
+                UiText { text: "name clash"; font-size: 8px; horizontal-alignment: center; }
+            }
+            if Store.show-file-details : UiText {
+                text: root.item.is-dir ? "moves whole · " + root.item.size-text : root.item.size-text;
+                font-size: 10px;
+                color: Theme.text-faint;
+                opacity: (ts.has-hover || rm.hovered) ? 0 : 1;
+                animate opacity { duration: Store.reduce-motion ? 1ms : 130ms; }
+            }
+        }
+
+        rm := IconButton {
+            x: parent.width - self.width - 8px;
+            y: (parent.height - self.height) / 2;
+            d: Icons.close;
+            opacity: (ts.has-hover || rm.hovered) ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+            clicked => { Actions.ws-unstage(root.item.id); }
+        }
+    }
+}
+
+// ---------- the workspace itself ----------
+export component WorkspaceView inherits Rectangle {
+    clip: true;
+
+    property <bool> creating: false;
+    property <bool> confirm-clear: false;
+    property <length> pill-w: 132px;
+
+    Timer {
+        running: root.confirm-clear;
+        interval: 2600ms;
+        triggered => { root.confirm-clear = false; }
+    }
+
+    VerticalLayout {
+        padding-left: Store.compact-mode ? 16px : 22px;
+        padding-right: Store.compact-mode ? 16px : 22px;
+        padding-top: Store.compact-mode ? 12px : 18px;
+        padding-bottom: 12px;
+        spacing: Store.compact-mode ? 10px : 14px;
+
+        // 1 · target drive
+        VerticalLayout {
+            spacing: 8px;
+            vertical-stretch: 0;
+            HorizontalLayout {
+                UiText { text: "DESTINATION DRIVE"; font-size: 9px; color: Theme.text-faint; horizontal-stretch: 1; }
+                UiText { text: "Choose where your plan will go"; font-size: 9px; color: Theme.text-faint; }
+            }
+            Rectangle {
+                height: 56px;
+                Flickable {
+                    content-width: max(Store.drives.length * root.pill-w, self.width);
+                    interactive: Store.drives.length * root.pill-w > self.width;
+                    selection := Rectangle {
+                        x: Store.target-drive * root.pill-w;
+                        y: 0;
+                        width: 124px;
+                        height: 54px;
+                        border-radius: 11px;
+                        border-width: 1px;
+                        border-color: Theme.selected-border;
+                        background: Theme.selected;
+                        animate x { duration: Store.reduce-motion ? 1ms : 320ms; easing: ease-in-out; }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        for d[i] in Store.drives : DrivePill {
+                            drive: d;
+                            selected: Store.target-drive == i;
+                            clicked => { Actions.select-target-drive(i); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2 · capacity
+        VerticalLayout {
+            spacing: 7px;
+            vertical-stretch: 0;
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: #1B1B1B;
+                clip: true;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(Store.ws-used-ratio, 0, 1);
+                    background: #5C5C5C;
+                    animate width { duration: Store.reduce-motion ? 1ms : 600ms; easing: ease-out; }
+                }
+                Rectangle {
+                    x: parent.width * clamp(Store.ws-used-ratio, 0, 1);
+                    width: parent.width * clamp(Store.ws-planned-ratio, 0, 1 - clamp(Store.ws-used-ratio, 0, 1));
+                    background: #FFFFFF;
+                    opacity: Store.ws-over-capacity && !Store.reduce-motion ? 0.55 + 0.45 * sin(360deg * animation-tick() / 1.2s) : 1;
+                    animate x, width { duration: Store.reduce-motion ? 1ms : 600ms; easing: ease-out; }
+                }
+            }
+            HorizontalLayout {
+                UiText { text: Store.ws-capacity-text; font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; }
+                UiText { text: Store.ws-planned-text; font-size: 10px; color: Store.ws-over-capacity ? Theme.text : Theme.text-dim; }
+            }
+        }
+
+        // 3 · breadcrumb + actions
+        HorizontalLayout {
+            vertical-stretch: 0;
+            height: 28px;
+            spacing: 2px;
+            for c[i] in Store.ws-crumbs : HorizontalLayout {
+                spacing: 0px;
+                if i > 0 : Icon {
+                    d: Icons.chevron;
+                    glyph: 10px;
+                    tint: Theme.text-faint;
+                    y: (parent.height - self.height) / 2;
+                }
+                Crumb {
+                    name: c.name;
+                    target-id: c.id;
+                    last: i == Store.ws-crumbs.length - 1;
+                    clicked => { Actions.ws-open(c.id); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TextButton {
+                text: "New folder";
+                icon: Icons.folder-plus;
+                clicked => { root.creating = true; }
+            }
+            TextButton {
+                text: root.confirm-clear ? "Confirm clear" : "Clear plan";
+                icon: Icons.trash;
+                enabled: Store.ws-total-items > 0 || Store.ws-folders.length > 0;
+                clicked => {
+                    if (root.confirm-clear) {
+                        root.confirm-clear = false;
+                        Actions.ws-clear();
+                    } else {
+                        root.confirm-clear = true;
+                    }
+                }
+            }
+        }
+
+        // 4 · board
+        area := Rectangle {
+            vertical-stretch: 1;
+
+            board := DropArea {
+                can-drop(event) => {
+                    return Actions.accepts-drop(event.data, Store.ws-current) ? event.proposed-action : DragAction.none;
+                }
+                dropped(event) => {
+                    Actions.drop-on(event.data, Store.ws-current);
+                    return event.proposed-action;
+                }
+
+                // drop glow
+                Rectangle {
+                    border-radius: 16px;
+                    border-width: 1px;
+                    border-color: board.has-drag ? Theme.selected-border : transparent;
+                    background: board.has-drag ? #FFFFFF10 : transparent;
+                    opacity: board.has-drag && Store.drag-hints-visible && !Store.reduce-motion ? 0.82 + 0.18 * sin(360deg * animation-tick() / 0.9s) : 1;
+                    animate background, border-color, opacity { duration: Store.reduce-motion ? 1ms : 220ms; }
+                }
+
+                VerticalLayout {
+                    spacing: 10px;
+                    padding: 2px;
+
+                    // folder tiles
+                    Rectangle {
+                        vertical-stretch: 0;
+                        height: (Store.ws-folders.length > 0 || root.creating) ? min(tiles.preferred-height + 4px, 230px) : 0px;
+                        animate height { duration: Store.reduce-motion ? 1ms : 340ms; easing: ease-in-out; }
+                        clip: true;
+                        Flickable {
+                            content-height: tiles.preferred-height;
+                            tiles := FlexboxLayout {
+                                spacing: 10px;
+                                if root.creating : Rectangle {
+                                    width: 164px;
+                                    height: 80px;
+                                    border-radius: 12px;
+                                    border-width: 1px;
+                                    border-color: Theme.selected-border;
+                                    background: Theme.selected;
+                                    VerticalLayout {
+                                        padding: 12px;
+                                        spacing: 6px;
+                                        UiText { text: "New folder"; font-size: 9px; color: Theme.text-dim; }
+                                        Rectangle { vertical-stretch: 1; }
+                                        Field {
+                                            autofocus: true;
+                                            placeholder: "Name";
+                                            accepted(t) => {
+                                                root.creating = false;
+                                                Actions.ws-new-folder(t);
+                                            }
+                                            canceled => { root.creating = false; }
+                                        }
+                                    }
+                                }
+                                for f in Store.ws-folders : FolderTile {
+                                    folder: f;
+                                    open => { Actions.ws-open(f.id); }
+                                }
+                            }
+                        }
+                    }
+
+                    // staged items
+                    Rectangle {
+                        vertical-stretch: 1;
+                        ListView {
+                            for it[i] in Store.ws-items : ItemRow {
+                                index: i;
+                                item: it;
+                            }
+                        }
+                    }
+                }
+
+                if board.has-drag && Store.drag-hints-visible : Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: 12px;
+                    width: 220px;
+                    height: 36px;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: Theme.selected-border;
+                    background: #171717F2;
+                    drop-shadow-blur: 16px;
+                    drop-shadow-color: #00000099;
+                    transform-scale: Store.reduce-motion ? 1 : 1 + 0.025 * sin(360deg * animation-tick() / 0.9s);
+                    HorizontalLayout {
+                        alignment: center;
+                        cross-axis-alignment: center;
+                        spacing: 8px;
+                        Icon { d: Icons.plus; glyph: 13px; tint: Theme.text; }
+                        UiText { text: "Release to place in this folder"; font-size: 10px; }
+                    }
+                }
+
+                // empty state: three breathing squares + hint
+                if Store.ws-folders.length == 0 && Store.ws-items.length == 0 && !root.creating : Rectangle {
+                    for k in 3 : Rectangle {
+                        width: 64px + k * 34px;
+                        height: self.width;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2 - 18px;
+                        border-radius: 16px + k * 6px;
+                        border-width: 1px;
+                        border-color: #FFFFFF;
+                        opacity: Store.reduce-motion ? 0.12 : 0.05 + 0.14 * (0.5 + 0.5 * sin(360deg * (animation-tick() / 3.2s - k * 0.16)));
+                        transform-scale: Store.reduce-motion ? 1 : 0.94 + 0.06 * (0.5 + 0.5 * sin(360deg * (animation-tick() / 3.2s - k * 0.16)));
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        y: 78px;
+                        UiText {
+                            text: Store.view-id == 3 ? "Pick a template on the left to shape this drive" : "Start organizing this drive";
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                        }
+                        UiText {
+                            text: "Drag files here, drop them on a folder, or use + in the source list.";
+                            font-size: 10px;
+                            color: Theme.text-faint;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5 · footer
+        HorizontalLayout {
+            vertical-stretch: 0;
+            height: 30px;
+            spacing: 12px;
+            UiText { text: Store.ws-summary-text; font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; }
+            if Store.ws-clashes > 0 : UiText {
+                text: Store.ws-clashes + " name clash" + (Store.ws-clashes == 1 ? "" : "es");
+                font-size: 10px;
+                color: Theme.text;
+            }
+            TextButton {
+                text: "Apply plan";
+                icon: Icons.lock;
+                enabled: false;
+            }
+        }
+    }
+
+    TemplateEditor { host-width: root.width; host-height: root.height; }
+
+    // toast
+    Rectangle {
+        property <bool> up: Store.toast-visible;
+        width: min(parent.width - 40px, max(160px, toast-text.preferred-width + 36px));
+        height: 34px;
+        x: (parent.width - self.width) / 2;
+        y: self.up ? parent.height - 74px : parent.height + 6px;
+        opacity: self.up ? 1 : 0;
+        animate y { duration: Store.reduce-motion ? 1ms : 340ms; easing: ease-out; }
+        animate opacity { duration: Store.reduce-motion ? 1ms : 260ms; }
+        border-radius: 17px;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        background: #181818F2;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #000000AA;
+        toast-text := UiText {
+            text: Store.toast-text;
+            font-size: 11px;
+            horizontal-alignment: center;
+            width: parent.width - 24px;
+            x: 12px;
+            overflow: elide;
+        }
+    }
+}

@@ -1,37 +1,68 @@
-export struct FileStruct {
-    name: string,
-    size: int,
-    path: string,
-    extension: string
-}
-export component FileCard inherits Rectangle{
+import { ItemStruct } from "../structs.slint";
+import { Store, Actions } from "../store.slint";
+import { Theme } from "../theme.slint";
+import { UiText, IconButton, Appear } from "common.slint";
+import { Icons } from "icons.slint";
 
-    width: 100%;
-    height: 24px;
-    in property <FileStruct> file;
-    
-    ts := TouchArea{}
+// File row used by the explorer (original 24px row, now draggable).
+export component FileCard inherits Appear {
+    in property <ItemStruct> file;
+    callback stage();
 
-    states [
-        visible when ts.has-hover : {
-            root.background: #282828;
+    height: Store.compact-mode ? 23px : 26px;
+    transform-scale: ts.has-hover ? 1.015 : 1;
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 150ms; easing: ease-out; }
+
+    DragArea {
+        allow-copy: true;
+        data: Actions.make-drag("F|" + root.file.path);
+        drag-image: @image-url("../../static/icons/fileIcon.svg");
+
+        Rectangle {
+            border-radius: 6px;
+            background: ts.has-hover ? Theme.hover : transparent;
+            animate background { duration: Store.reduce-motion ? 1ms : 150ms; }
         }
-    ]
 
-    HorizontalLayout {
-        alignment: start;
-        cross-axis-alignment: center;
-        spacing: 10px;
-        padding-left: 10px;
+        ts := TouchArea { mouse-cursor: MouseCursor.default; }
+
+        HorizontalLayout {
+            alignment: start;
+            padding-left: 10px;
+            padding-right: 8px;
+            spacing: 10px;
 
             Image {
                 source: @image-url("../../static/icons/fileIcon.svg");
+                y: (parent.height - self.height) / 2;
             }
-            
+
             Text {
                 text: file.name;
-                
+                color: #ffffff;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
             }
-    }
 
+            if Store.show-file-details : UiText {
+                text: file.size-text;
+                font-size: 9px;
+                color: Theme.text-faint;
+                opacity: (ts.has-hover || add.hovered) ? 0 : 1;
+                animate opacity { duration: Store.reduce-motion ? 1ms : 120ms; }
+            }
+        }
+
+        add := IconButton {
+            x: parent.width - self.width - 6px;
+            y: (parent.height - self.height) / 2;
+            d: Icons.plus;
+            opacity: (ts.has-hover || add.hovered) ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+            clicked => { root.stage(); }
+        }
+    }
 }

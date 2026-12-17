@@ -1,0 +1,105 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { DriveCard } from "../driveCard.slint";
+import { preViewDrive } from "../preViewDrive.slint";
+import { DirectoryCard } from "../directoryCard.slint";
+import { FileCard } from "../fileCard.slint";
+import { UiText, IconButton, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
+import { ViewSlot } from "ViewSlot.slint";
+
+export component ExploreView inherits Rectangle {
+    in property <bool> active;
+
+    // 1) all drives
+    ViewSlot {
+        active: root.active && !Store.explore-browsing;
+        shift: -14px;
+
+        VerticalLayout {
+            padding-top: 15px;
+            padding-left: 8px;
+            padding-right: 8px;
+            ListView {
+                for drive[i] in Store.drives : DriveCard {
+                    index: i;
+                    drive: drive;
+                    selectDrive(driveData) => {
+                        Actions.select-drive(driveData);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2) browsing inside one drive
+    ViewSlot {
+        active: root.active && Store.explore-browsing;
+
+        VerticalLayout {
+            preViewDrive {
+                drive: Store.drives[max(0, Store.source-drive)];
+                height: 60px;
+                vertical-stretch: 0;
+                back2DriveView => { Actions.back2DriveView(); }
+            }
+
+            // path bar
+            Rectangle {
+                height: 34px;
+                vertical-stretch: 0;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    IconButton {
+                        d: Icons.arrow-up;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Actions.explore-up(); }
+                    }
+                    UiText {
+                        text: Store.explore-path;
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    UiText {
+                        text: Store.explore-summary;
+                        font-size: 9px;
+                        color: Theme.text-faint;
+                    }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                ListView {
+                    for entry[i] in Store.explore-entries : Rectangle {
+                        height: Store.compact-mode ? 23px : 26px;
+                        if entry.is-dir : DirectoryCard {
+                            index: i;
+                            Directory: entry;
+                            open => { Actions.explore-open(entry.path); }
+                            stage => { Actions.stage-path(entry.path, true); }
+                        }
+                        if !entry.is-dir : FileCard {
+                            index: i;
+                            file: entry;
+                            stage => { Actions.stage-path(entry.path, false); }
+                        }
+                    }
+                }
+                if Store.explore-entries.length == 0 : UiText {
+                    text: Store.hide-staged-items ? "No unarranged items in this folder" : "This folder is empty";
+                    font-size: 10px;
+                    color: Theme.text-faint;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                    width: parent.width - 30px;
+                }
+            }
+        }
+    }
+}

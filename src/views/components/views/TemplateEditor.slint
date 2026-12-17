@@ -1,0 +1,126 @@
+import { ScrollView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Field, IconButton, TextButton, Toggle } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> hint;
+    spacing: 8px;
+    UiText { text: root.text; font-size: 9px; color: Theme.text-dim; }
+    UiText { text: root.hint; font-size: 9px; color: Theme.text-faint; horizontal-stretch: 1; overflow: elide; }
+}
+
+// Sheet that slides over the workspace while a template is being edited.
+export component TemplateEditor inherits Rectangle {
+    in property <length> host-width;
+    in property <length> host-height;
+    width: min(400px, root.host-width);
+    height: root.host-height;
+    x: Store.editing ? root.host-width - self.width : root.host-width + 40px;
+    animate x { duration: Store.reduce-motion ? 1ms : 380ms; easing: ease-in-out; }
+    visible: self.x < root.host-width + 1px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 30px;
+    drop-shadow-color: #000000AA;
+    drop-shadow-offset-x: -6px;
+
+    // swallow clicks so the workspace underneath stays inert
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                UiText { text: Store.edit-is-new ? "New template" : "Template studio"; font-size: 15px; }
+                UiText {
+                    text: Store.edit-builtin ? "Built-in · edits stay on this session until you save a copy" : "Your template";
+                    font-size: 9px;
+                    color: Theme.text-faint;
+                    overflow: elide;
+                }
+            }
+            IconButton { d: Icons.close; clicked => { Actions.template-close(); } }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: root.width - 36px - 12px;
+                spacing: 10px;
+
+                SectionTitle { text: "NAME"; }
+                Field { text: Store.edit-name; placeholder: "My template"; edited(t) => { Actions.edit-name(t); } }
+                SectionTitle { text: "DESCRIPTION"; }
+                Field { text: Store.edit-desc; placeholder: "What is it for?"; edited(t) => { Actions.edit-desc(t); } }
+
+                SectionTitle { text: "FOLDERS"; hint: "use / for sub-folders  (Media/Photos)"; }
+                for row[i] in Store.edit-folders : HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle { width: min(row.depth, 4) * 14px; }
+                    Field {
+                        text: row.path;
+                        autofocus: row.fresh;
+                        placeholder: "Folder name";
+                        edited(t) => { Actions.edit-folder(i, t); }
+                    }
+                    IconButton { d: Icons.close; y: 2px; clicked => { Actions.remove-folder(i); } }
+                }
+                TextButton { text: "Add folder"; icon: Icons.plus; horizontal-stretch: 0; clicked => { Actions.add-folder(); } }
+
+                SectionTitle { text: "SORTING RULES"; hint: "extensions  →  folder"; }
+                for rule[i] in Store.edit-rules : HorizontalLayout {
+                    spacing: 6px;
+                    Field {
+                        horizontal-stretch: 3;
+                        text: rule.exts;
+                        autofocus: rule.fresh;
+                        placeholder: "jpg, png, webp";
+                        edited(t) => { Actions.edit-rule-exts(i, t); }
+                    }
+                    UiText { text: "→"; color: Theme.text-faint; y: 0; width: 12px; horizontal-alignment: center; }
+                    Field {
+                        horizontal-stretch: 2;
+                        text: rule.folder;
+                        placeholder: "Folder";
+                        edited(t) => { Actions.edit-rule-folder(i, t); }
+                    }
+                    IconButton { d: Icons.close; y: 2px; clicked => { Actions.remove-rule(i); } }
+                }
+                TextButton { text: "Add rule"; icon: Icons.plus; clicked => { Actions.add-rule(); } }
+
+                SectionTitle { text: "OPTIONS"; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    UiText { text: "Auto-sort scanned files with these rules"; font-size: 11px; horizontal-stretch: 1; overflow: elide; }
+                    Toggle { on: Store.edit-sort-files; toggled => { Actions.toggle-sort-files(); } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    UiText { text: "Put leftovers in a folder"; font-size: 11px; horizontal-stretch: 1; overflow: elide; }
+                    Toggle { on: Store.edit-misc-on; toggled => { Actions.toggle-misc(); } }
+                }
+                if Store.edit-misc-on : Field {
+                    text: Store.edit-misc-name;
+                    placeholder: "Other";
+                    edited(t) => { Actions.edit-misc-name(t); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            TextButton { text: Store.edit-apply-label; icon: Icons.sparkle; primary: true; horizontal-stretch: 1; clicked => { Actions.template-apply(); } }
+            TextButton { text: Store.edit-builtin || Store.edit-is-new ? "Save as mine" : "Save"; clicked => { Actions.template-save(); } }
+            if !Store.edit-builtin && !Store.edit-is-new : IconButton { d: Icons.trash; y: 2px; clicked => { Actions.template-delete(); } }
+        }
+    }
+}

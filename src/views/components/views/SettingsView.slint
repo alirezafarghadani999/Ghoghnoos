@@ -1,0 +1,229 @@
+
+import { ScrollView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon, Toggle, TextButton } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> active;
+
+    callback changed();
+
+    height: 58px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+
+    border-radius: 9px;
+    background: Theme.card;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            alignment: center;
+            spacing: 3px;
+
+            UiText {
+                text: root.title;
+                font-size: 11px;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+
+            UiText {
+                text: root.detail;
+                font-size: 9px;
+                color: Theme.text-faint;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+
+        VerticalLayout {
+            height: 100%;
+            alignment: center;
+            Toggle {
+                on: root.active;
+                toggled => {
+                    root.changed();
+                }
+            }
+        }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+
+        VerticalLayout {
+            width: root.width;
+
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 18px;
+            padding-bottom: 14px;
+
+            spacing: 12px;
+
+            // HEADER
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: 4px;
+
+                UiText {
+                    text: "Preferences";
+                    font-size: 17px;
+                }
+
+                UiText {
+                    text: "Shape the workspace around the way you organize files.";
+                    font-size: 9px;
+                    color: Theme.text-faint;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            // NAVIGATION
+            UiText {
+                text: "NAVIGATION";
+                font-size: 9px;
+                color: Theme.text-faint;
+            }
+
+            SettingRow {
+                title: "Workspace folders in sidebar";
+                detail: "Show the folders you create as quick links and drop targets.";
+                active: Store.sidebar-folders-visible;
+
+                changed => {
+                    Actions.set-preference(
+                        0,
+                        !Store.sidebar-folders-visible
+                    );
+                }
+            }
+
+            SettingRow {
+                title: "Hide arranged items";
+                detail: "Remove files and folders from source lists after adding them to the plan.";
+                active: Store.hide-staged-items;
+
+                changed => {
+                    Actions.set-preference(
+                        4,
+                        !Store.hide-staged-items
+                    );
+                }
+            }
+
+            // APPEARANCE
+            UiText {
+                text: "APPEARANCE";
+                font-size: 9px;
+                color: Theme.text-faint;
+            }
+
+            SettingRow {
+                title: "Compact lists";
+                detail: "Fit more files and folders into the same space.";
+                active: Store.compact-mode;
+
+                changed => {
+                    Actions.set-preference(
+                        1,
+                        !Store.compact-mode
+                    );
+                }
+            }
+
+            SettingRow {
+                title: "Show file details";
+                detail: "Display sizes, locations and modification hints.";
+                active: Store.show-file-details;
+
+                changed => {
+                    Actions.set-preference(
+                        2,
+                        !Store.show-file-details
+                    );
+                }
+            }
+
+            SettingRow {
+                title: "Reduce motion";
+                detail: "Use shorter transitions while keeping important drop feedback.";
+                active: Store.reduce-motion;
+
+                changed => {
+                    Actions.set-preference(
+                        3,
+                        !Store.reduce-motion
+                    );
+                }
+            }
+
+            SettingRow {
+                title: "Drag-and-drop hints";
+                detail: "Show destination labels and placement guidance while dragging.";
+                active: Store.drag-hints-visible;
+
+                changed => {
+                    Actions.set-preference(
+                        5,
+                        !Store.drag-hints-visible
+                    );
+                }
+            }
+
+            // FOOTER SPACER
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 12px;
+            }
+
+            // FOOTER
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                spacing: 8px;
+
+                Icon {
+                    d: Icons.info;
+                    glyph: 13px;
+                    tint: Theme.text-faint;
+                }
+
+                UiText {
+                    text: "Preferences are saved on this device and restored on next launch.";
+                    font-size: 8px;
+                    color: Theme.text-faint;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+
+                TextButton {
+                    text: "Reset";
+
+                    clicked => {
+                        Actions.reset-preferences();
+                    }
+                }
+            }
+        }
+    }
+}

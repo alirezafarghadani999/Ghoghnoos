@@ -1,0 +1,74 @@
+export struct DriveStruct {
+    ID: int,
+    drive_type: string,
+    letter: string,
+    size: int,
+    available_space: int,
+    title: string,
+    ratio: float,
+    planned-count: int,
+    planned-text: string,
+}
+
+// One struct for every list row on the left (explorer rows, folders, files)
+// and for the staged items inside the workspace.
+export struct ItemStruct {
+    id: int,
+    name: string,
+    path: string,
+    parent: string,
+    ext: string,
+    category: string,
+    size-text: string,
+    meta-text: string,
+    count-text: string,
+    is-dir: bool,
+    ratio: float,
+    tag: string,
+    staged: bool,
+    depth: int,
+}
+
+export struct ChipStruct {
+    key: string,
+    label: string,
+    count-text: string,
+    selected: bool,
+}
+
+export struct CrumbStruct {
+    id: int,
+    name: string,
+}
+
+export struct WFolderStruct {
+    id: int,
+    parent-id: int,
+    depth: int,
+    name: string,
+    count-text: string,
+    size-text: string,
+    items: int,
+}
+
+export struct TemplateStruct {
+    id: int,
+    name: string,
+    description: string,
+    preview: string,
+    stats: string,
+    builtin: bool,
+    selected: bool,
+}
+
+export struct TFolderRow {
+    path: string,
+    depth: int,
+    fresh: bool,
+}
+
+export struct TRuleRow {
+    exts: string,
+    folder: string,
+    fresh: bool,
+}

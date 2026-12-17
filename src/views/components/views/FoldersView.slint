@@ -1,0 +1,70 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { FolderCard } from "../folderCard.slint";
+import { SearchBox, Chip, UiText, Icon } from "../common.slint";
+import { SourceBar } from "SourceBar.slint";
+import { Icons } from "../icons.slint";
+
+export component FoldersView inherits Rectangle {
+    VerticalLayout {
+        padding-top: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        SourceBar { }
+
+        SearchBox {
+            placeholder: "Search folders";
+            edited(t) => { Actions.folders-query(t); }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Chip { label: "Size"; compact: true; selected: Store.folders-sort == 0; clicked => { Actions.folders-sort(0); } }
+            Chip { label: "Files"; compact: true; selected: Store.folders-sort == 1; clicked => { Actions.folders-sort(1); } }
+            Chip { label: "A–Z"; compact: true; selected: Store.folders-sort == 2; clicked => { Actions.folders-sort(2); } }
+            Rectangle { horizontal-stretch: 1; }
+            Chip { label: Store.folders-depth-label; compact: true; selected: Store.folders-depth-label != "All levels"; clicked => { Actions.folders-depth(); } }
+        }
+
+        HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 2px;
+            UiText {
+                text: Store.folders-summary;
+                font-size: 10px;
+                color: Theme.text-dim;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            UiText {
+                text: Store.folders-hidden-text;
+                font-size: 9px;
+                color: Theme.text-faint;
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            ListView {
+                for f[i] in Store.folders : FolderCard {
+                    index: i;
+                    folder: f;
+                    open => { Actions.reveal-in-explore(f.path); }
+                    stage => { Actions.stage-path(f.path, true); }
+                }
+            }
+            if Store.folders.length == 0 : UiText {
+                text: Store.scan-state == 1 ? "Scanning folders…" : (Store.hide-staged-items ? "No unarranged folders to show" : "Nothing to show");
+                font-size: 11px;
+                color: Theme.text-faint;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                width: parent.width - 40px;
+            }
+        }
+    }
+}

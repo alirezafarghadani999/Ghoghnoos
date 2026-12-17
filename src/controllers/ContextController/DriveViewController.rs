@@ -1,38 +1,45 @@
-use std::path::PathBuf;
+use slint::ComponentHandle;
 
-use slint::{ComponentHandle, SharedString};
+use crate::{
+    controllers::{
+        lib::{
+            AppState::{refresh_drives, Shared},
+            ScanDriver,
+        },
+        ContextController::FileExploreViewController,
+    },
+    Actions, Dashboard,
+};
 
-use crate::{Dashboard, DriveStruct, controllers::lib::ContextViews::{ContextViews, Explore::FileExploreView}, models::drive::DriveType, services::ListStorageDetailService::ListStorageDetailService};
+/// Drive list (Explore home) + choosing the *source* drive.
+pub fn DriveViewController(ui: &Dashboard, st: &Shared) {
+    refresh_drives(ui, st);
+    let actions = ui.global::<Actions>();
 
-pub fn DriveViewController(dashboardView : &Dashboard, storage: ListStorageDetailService, on_change_path: impl Fn(PathBuf) + 'static){
-    let mut path: PathBuf;
-    let drive_model = std::rc::Rc::new(
-        slint::VecModel::from(
-            storage.GetDrives().iter().enumerate()
-                .map(|(i, f)| DriveStruct {
-                    drive_type: SharedString::from(
-                        match f.drive_type {
-                            DriveType::SSD => "SSD",
-                            DriveType::HDD => "HDD",
-                            DriveType::Unknown => "?",
-                        }
-                    ),
-                    letter: SharedString::from(f.letter.to_string()),
-                    size: (f.size / 1024) as i32,
-                    available_space: (f.available_space / 1024) as i32,
-                    ID: (i as i32)
-                })
-                .collect::<Vec<_>>()
-        )
-    );
-    let weak = dashboardView.as_weak();
-    dashboardView.on_selectDrive(move |driveData|{
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        actions.on_select_drive(move |drive| {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut s = st.borrow_mut();
+                let idx = drive.ID as usize;
+                let Some(mount) = s.drives.get(idx).map(|d| d.mount.clone()) else { return };
+                s.source = Some(idx);
+                s.explore_path = Some(mount);
+            }
+            refresh_drives(&ui, &st);
+            FileExploreViewController::refresh(&ui, &st);
+        });
+    }
 
-        if let Some(ui) = weak.upgrade() {
-            ui.set_selectedDriveID(driveData.ID);
-        }
-       on_change_path(PathBuf::from( driveData.letter.to_string() ));
-    });
-    dashboardView.set_drives(drive_model.clone().into());
-    
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        actions.on_set_source_drive(move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            if i < 0 || i as usize >= st.borrow().drives.len() {
+                return;
+            }
+            ScanDriver::start(&ui, &st, i as usize);
+        });
+    }
 }

@@ -1,0 +1,109 @@
+import { ItemStruct } from "../structs.slint";
+import { Store, Actions } from "../store.slint";
+import { Theme } from "../theme.slint";
+import { UiText, IconButton, Appear, Icon } from "common.slint";
+import { Icons } from "icons.slint";
+
+// Rich file row for the Files view: name, location, size, smart tag.
+export component FileRow inherits Appear {
+    in property <ItemStruct> file;
+    callback stage();
+
+    height: Store.compact-mode ? 34px : 42px;
+    transform-scale: ts.has-hover ? 1.015 : 1;
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 150ms; easing: ease-out; }
+
+    DragArea {
+        allow-copy: true;
+        data: Actions.make-drag("F|" + root.file.path);
+        drag-image: @image-url("../../static/icons/fileIcon.svg");
+
+        Rectangle {
+            x: 2px;
+            width: parent.width - 4px;
+            border-radius: 8px;
+            background: ts.has-hover ? Theme.hover : transparent;
+            animate background { duration: Store.reduce-motion ? 1ms : 150ms; }
+        }
+
+        ts := TouchArea { }
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 10px;
+            spacing: 10px;
+
+            // extension "badge"
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: root.file.staged ? Theme.selected-border : Theme.border;
+                background: root.file.staged ? Theme.selected : Theme.card;
+                animate border-color, background { duration: Store.reduce-motion ? 1ms : 220ms; }
+                if !root.file.staged : UiText {
+                    text: root.file.ext == "" ? "·" : root.file.ext;
+                    font-size: root.file.ext.character-count > 3 ? 7px : 9px;
+                    color: Theme.text-dim;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+                if root.file.staged : Icon {
+                    d: Icons.check;
+                    glyph: 12px;
+                    tint: Theme.text;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text {
+                    text: root.file.name;
+                    color: #ffffff;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+                if Store.show-file-details : UiText {
+                    text: root.file.parent;
+                    font-size: 9px;
+                    color: Theme.text-faint;
+                    overflow: elide;
+                }
+            }
+
+            if Store.show-file-details : VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                width: 56px;
+                opacity: (ts.has-hover || add.hovered) ? 0 : 1;
+                animate opacity { duration: Store.reduce-motion ? 1ms : 130ms; }
+                UiText {
+                    text: root.file.size-text;
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                    horizontal-alignment: right;
+                }
+                UiText {
+                    text: root.file.tag != "" ? root.file.tag : root.file.meta-text;
+                    font-size: 9px;
+                    color: root.file.tag != "" ? Theme.text : Theme.text-faint;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+
+        add := IconButton {
+            x: parent.width - self.width - 8px;
+            y: (parent.height - self.height) / 2;
+            d: Icons.plus;
+            opacity: (ts.has-hover || add.hovered) ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+            clicked => { root.stage(); }
+        }
+    }
+}

@@ -1,0 +1,79 @@
+import { TemplateStruct } from "../structs.slint";
+import { Theme } from "../theme.slint";
+import { Store } from "../store.slint";
+import { UiText, Appear } from "common.slint";
+
+export component TemplateCard inherits Appear {
+    in property <TemplateStruct> template;
+    callback clicked();
+
+    height: 98px;
+
+    card := Rectangle {
+        x: 6px;
+        y: 3px;
+        width: parent.width - 12px;
+        height: parent.height - 6px;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: root.template.selected ? Theme.selected-border : (ts.has-hover ? Theme.border-strong : #2A2A2A);
+        background: root.template.selected ? Theme.selected : (ts.has-hover ? Theme.card-hover : Theme.card);
+        animate background, border-color { duration: Store.reduce-motion ? 1ms : 220ms; }
+    }
+
+    ts := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.template.name;
+                font-size: 14px;
+                color: #FFFFFF;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                width: bdg.preferred-width + 12px;
+                height: 16px;
+                y: 1px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.border;
+                bdg := UiText {
+                    text: root.template.builtin ? "BUILT-IN" : "MINE";
+                    font-size: 8px;
+                    color: Theme.text-dim;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        UiText {
+            text: root.template.description;
+            font-size: 10px;
+            color: Theme.text-dim;
+            overflow: elide;
+        }
+        Rectangle { vertical-stretch: 1; }
+        UiText {
+            text: root.template.preview;
+            font-size: 10px;
+            color: Theme.text-faint;
+            overflow: elide;
+        }
+        UiText {
+            text: root.template.stats;
+            font-size: 9px;
+            color: Theme.text-faint;
+        }
+    }
+}

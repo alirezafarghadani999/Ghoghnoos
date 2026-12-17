@@ -1,23 +1,24 @@
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub enum ContextViews {
-    ExploreView(Explore)
+    ExploreView(Explore),
+    FoldersView,
+    FilesView,
+    TemplatesView,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub enum Explore {
     DrivesView,
-    FileExploreView
+    FileExploreView,
 }
 
 impl ContextViews {
     pub fn to_id(self) -> i32 {
         match self {
-            ContextViews::ExploreView(view) => {
-                match view {
-                    Explore::DrivesView => 0,
-                    Explore::FileExploreView => 1,
-                }
-            }
+            ContextViews::ExploreView(_) => 0,
+            ContextViews::FoldersView => 1,
+            ContextViews::FilesView => 2,
+            ContextViews::TemplatesView => 3,
         }
     }
 }

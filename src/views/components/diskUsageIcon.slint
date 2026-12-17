@@ -1,0 +1,48 @@
+// Ring that shows how full a drive is (unchanged look from the original driveCard).
+export component DiskUsageIcon inherits Rectangle {
+    in property <float> progress: 0.2;   // 0..1
+    in property <length> size: 30px;
+
+    width: root.size;
+    height: root.size;
+
+    Rectangle {
+        width: root.size;
+        height: root.size;
+        border-radius: self.width / 2;
+        background: #3A3A3A;
+    }
+
+    path := Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        stroke: #ffffff;
+        stroke-width: 18px;          // in viewbox units (not px)
+
+        property <float> r: 41;      // 50 - stroke-width/2
+        property <float> p: min(0.9999, max(0.0001, root.progress));
+        property <angle> a: p * 360deg;
+
+        // starts at 12 o'clock
+        MoveTo { x: 50; y: 50 - path.r; }
+
+        ArcTo {
+            radius-x: path.r;
+            radius-y: path.r;
+            x: 50 + path.r * sin(path.a);
+            y: 50 - path.r * cos(path.a);
+            sweep: true;
+            large-arc: path.p > 0.5;
+        }
+    }
+
+    // hole in the middle
+    Rectangle {
+        width: root.size / 3;
+        height: root.size / 3;
+        border-radius: self.width / 2;
+        background: #111111;
+    }
+}

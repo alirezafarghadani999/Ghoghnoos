@@ -1,0 +1,141 @@
+import { DriveStruct, ItemStruct, ChipStruct, CrumbStruct, WFolderStruct, TemplateStruct, TFolderRow, TRuleRow } from "structs.slint";
+
+// State pushed from Rust into the UI.
+export global Store {
+    in-out property <int> view-id: 0;
+    in property <[DriveStruct]> drives;
+
+    // User preferences are restored from the per-user settings file on startup.
+    in-out property <bool> sidebar-folders-visible: true;
+    in-out property <bool> compact-mode: false;
+    in-out property <bool> show-file-details: true;
+    in-out property <bool> reduce-motion: false;
+    in-out property <bool> hide-staged-items: true;
+    in-out property <bool> drag-hints-visible: true;
+    in property <int> source-drive: -1;
+    in property <int> target-drive: 0;
+
+    // scanning
+    in property <int> scan-state: 0;        // 0 idle, 1 scanning, 2 done
+    in property <string> scan-text;
+
+    // explore
+    in property <bool> explore-browsing: false;
+    in property <string> explore-path;
+    in property <[ItemStruct]> explore-entries;
+    in property <string> explore-summary;
+
+    // folders
+    in property <[ItemStruct]> folders;
+    in property <string> folders-summary;
+    in property <string> folders-hidden-text;
+    in property <int> folders-sort: 0;
+    in property <string> folders-depth-label: "All levels";
+
+    // files
+    in property <[ItemStruct]> files;
+    in property <string> files-summary;
+    in property <[ChipStruct]> categories;
+    in property <[ChipStruct]> extensions;
+    in property <[ChipStruct]> smart-chips;
+    in property <string> files-sort-label: "Size";
+    in property <string> stage-label;
+    in-out property <bool> filters-open: false;
+
+    // templates
+    in property <[TemplateStruct]> templates;
+    in property <bool> editing: false;
+    in property <string> edit-name;
+    in property <string> edit-desc;
+    in property <bool> edit-builtin;
+    in property <bool> edit-is-new;
+    in property <[TFolderRow]> edit-folders;
+    in property <[TRuleRow]> edit-rules;
+    in property <bool> edit-sort-files;
+    in property <bool> edit-misc-on;
+    in property <string> edit-misc-name;
+    in property <string> edit-apply-label;
+
+    // workspace (right side)
+    in property <[CrumbStruct]> ws-crumbs;
+    in property <[WFolderStruct]> ws-folders;
+    in property <[WFolderStruct]> ws-nav-folders;
+    in property <[ItemStruct]> ws-items;
+    in property <int> ws-current: 0;
+    in property <float> ws-used-ratio;
+    in property <float> ws-planned-ratio;
+    in property <string> ws-capacity-text;
+    in property <string> ws-planned-text;
+    in property <string> ws-summary-text;
+    in property <int> ws-total-items;
+    in property <int> ws-clashes;
+    in property <bool> ws-over-capacity;
+
+    // toast
+    in property <string> toast-text;
+    in property <bool> toast-visible;
+}
+
+// Events raised by the UI and handled in Rust.
+export global Actions {
+    callback select-view(int);
+    callback set-preference(int, bool);
+    callback reset-preferences();
+
+    // explore
+    callback select-drive(DriveStruct);
+    callback set-source-drive(int);
+    callback explore-open(string);
+    callback explore-up();
+    callback back2DriveView();
+    callback reveal-in-explore(string);
+
+    // folders
+    callback folders-sort(int);
+    callback folders-depth();
+    callback folders-query(string);
+
+    // files
+    callback files-category(string);
+    callback files-ext(string);
+    callback files-smart(string);
+    callback files-sort();
+    callback files-query(string);
+    callback stage-filtered();
+
+    // staging + drag and drop
+    callback stage-path(string, bool);
+    pure callback make-drag(string) -> data-transfer;
+    pure callback accepts-drop(data-transfer, int) -> bool;
+    callback drop-on(data-transfer, int);
+
+    // workspace
+    callback select-target-drive(int);
+    callback ws-open(int);
+    callback ws-up();
+    callback ws-new-folder(string);
+    callback ws-rename-folder(int, string);
+    callback ws-delete-folder(int);
+    callback ws-unstage(int);
+    callback ws-clear();
+
+    // templates
+    callback template-select(int);
+    callback template-new();
+    callback template-close();
+    callback template-apply();
+    callback template-save();
+    callback template-delete();
+    callback edit-name(string);
+    callback edit-desc(string);
+    callback edit-folder(int, string);
+    callback add-folder();
+    callback remove-folder(int);
+    callback edit-rule-exts(int, string);
+    callback edit-rule-folder(int, string);
+    callback add-rule();
+    callback remove-rule(int);
+    callback toggle-sort-files();
+    callback toggle-misc();
+    callback edit-misc-name(string);
+}

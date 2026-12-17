@@ -1,3 +1,7 @@
+import { Store } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Spinner } from "../common.slint";
+
 export component Header inherits Rectangle {
     Rectangle {
 
@@ -16,6 +20,44 @@ export component Header inherits Rectangle {
         y:10px;
         font-family: "Jacquarda Bastarda 9";
         font-size: 20px;
+        color: #ffffff;
         text: "Ghoghnoos";
+    }
+
+    // scan status (right side of the header)
+    Rectangle {
+        x: root.width - 400px - 22px;
+        y: 0;
+        width: 400px;
+        height: 49px;
+        opacity: Store.scan-text != "" ? 1 : 0;
+        animate opacity { duration: Store.reduce-motion ? 1ms : 250ms; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if Store.scan-state == 1 : Spinner { y: (parent.height - self.height) / 2; }
+            UiText {
+                text: Store.scan-text;
+                font-size: 10px;
+                color: Theme.text-dim;
+            }
+        }
+    }
+
+    // sweeping sliver along the header bottom while scanning
+    Rectangle {
+        x: 0;
+        y: 48px;
+        width: root.width;
+        height: 2px;
+        clip: true;
+        opacity: Store.scan-state == 1 ? 1 : 0;
+        animate opacity { duration: Store.reduce-motion ? 1ms : 300ms; }
+        Rectangle {
+            width: 140px;
+            height: 2px;
+            background: @linear-gradient(90deg, #FFFFFF00 0%, #FFFFFF 50%, #FFFFFF00 100%);
+            x: Store.reduce-motion ? 0px : -140px + (parent.width + 140px) * mod(animation-tick() / 1.6s, 1);
+        }
     }
 }

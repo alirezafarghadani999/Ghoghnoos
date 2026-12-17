@@ -1,0 +1,176 @@
+import { Store, Actions } from "../../store.slint";
+import { WFolderStruct } from "../../structs.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon, TextButton, IconButton, Field } from "../common.slint";
+import { Icons } from "../icons.slint";
+import { ListView } from "std-widgets.slint";
+
+// A live shortcut list for the folders being built in the workspace.
+// Each row is also a drop target, so files can be arranged without changing views.
+component WorkspaceFolderShortcut inherits Rectangle {
+    in property <WFolderStruct> folder;
+    property <bool> renaming: false;
+
+    height: Store.compact-mode ? 24px : 28px;
+    transform-scale: Store.reduce-motion ? 1 : (target.has-drag ? 1.035 : (hover.has-hover ? 1.01 : 1));
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 180ms; easing: ease-out; }
+
+    target := DropArea {
+        can-drop(event) => {
+            return Actions.accepts-drop(event.data, root.folder.id) ? event.proposed-action : DragAction.none;
+        }
+        dropped(event) => {
+            Actions.drop-on(event.data, root.folder.id);
+            return event.proposed-action;
+        }
+
+        Rectangle {
+            border-radius: 7px;
+            border-width: target.has-drag ? 1px : 0px;
+            border-color: target.has-drag ? Theme.selected-border : transparent;
+            background: target.has-drag ? #FFFFFF18 : (hover.has-hover ? Theme.card-hover : transparent);
+            animate background, border-color { duration: Store.reduce-motion ? 1ms : 170ms; }
+        }
+
+        HorizontalLayout {
+            padding-left: 8px + root.folder.depth * 11px;
+            padding-right: 50px;
+            spacing: 7px;
+            cross-axis-alignment: center;
+            Icon {
+                d: Icons.folder;
+                glyph: 12px;
+                tint: target.has-drag ? #FFFFFF : Theme.text-dim;
+            }
+            if !root.renaming : UiText {
+                text: root.folder.name;
+                font-size: 10px;
+                color: target.has-drag ? Theme.text : #D0D0D0;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.renaming : Field {
+                horizontal-stretch: 1;
+                text: root.folder.name;
+                placeholder: "Folder name";
+                autofocus: true;
+                accepted(name) => {
+                    root.renaming = false;
+                    Actions.ws-rename-folder(root.folder.id, name);
+                }
+                canceled => { root.renaming = false; }
+            }
+            if !root.renaming : UiText {
+                text: root.folder.count-text;
+                font-size: 8px;
+                color: target.has-drag ? Theme.text : Theme.text-faint;
+                horizontal-alignment: right;
+            }
+            if target.has-drag && Store.drag-hints-visible : Icon {
+                d: Icons.plus;
+                glyph: 11px;
+                tint: Theme.text;
+            }
+        }
+
+        hover := TouchArea {
+            width: parent.width - 48px;
+            enabled: !root.renaming;
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { Actions.ws-open(root.folder.id); }
+        }
+
+        HorizontalLayout {
+            x: parent.width - 48px;
+            y: (parent.height - self.height) / 2;
+            height: 22px;
+            spacing: 1px;
+            opacity: (hover.has-hover || edit.hovered || del.hovered || root.renaming) ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+            edit := IconButton {
+                d: Icons.pencil;
+                clicked => { root.renaming = true; }
+            }
+            del := IconButton {
+                d: Icons.trash;
+                clicked => { Actions.ws-delete-folder(root.folder.id); }
+            }
+        }
+    }
+}
+
+export component WorkspaceQuickAccess inherits Rectangle {
+    height: Store.sidebar-folders-visible ? 158px : 0px;
+    clip: true;
+    background: #101010;
+    opacity: Store.sidebar-folders-visible ? 1 : 0;
+    animate height { duration: Store.reduce-motion ? 1ms : 240ms; easing: ease-in-out; }
+    animate opacity { duration: Store.reduce-motion ? 1ms : 180ms; }
+
+    VerticalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 9px;
+        padding-bottom: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            height: 23px;
+            spacing: 6px;
+            UiText {
+                text: "MY WORKSPACE";
+                font-size: 9px;
+                color: Theme.text-faint;
+                horizontal-stretch: 1;
+            }
+            UiText {
+                text: Store.ws-nav-folders.length + " folders";
+                font-size: 8px;
+                color: Theme.text-faint;
+            }
+            TextButton {
+                text: "New";
+                height: 21px;
+                clicked => { Actions.ws-new-folder("New folder"); }
+            }
+            TextButton {
+                text: "Root";
+                height: 21px;
+                clicked => { Actions.ws-open(0); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if Store.ws-nav-folders.length > 0 : ListView {
+                for f[i] in Store.ws-nav-folders : WorkspaceFolderShortcut {
+                    folder: f;
+                }
+            }
+            if Store.ws-nav-folders.length == 0 : VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                UiText {
+                    text: "No workspace folders yet";
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                    horizontal-alignment: center;
+                }
+                UiText {
+                    text: "Create a folder on the right, then drop files here.";
+                    font-size: 8px;
+                    color: Theme.text-faint;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if Store.ws-nav-folders.length > 0 && Store.drag-hints-visible : UiText {
+            text: "Tip: drop any file onto a folder to place it there.";
+            font-size: 8px;
+            color: Theme.text-faint;
+        }
+    }
+}

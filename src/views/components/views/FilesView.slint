@@ -1,0 +1,131 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { FileRow } from "../fileRow.slint";
+import { SearchBox, Chip, UiText, TextButton } from "../common.slint";
+import { SourceBar } from "SourceBar.slint";
+import { Icons } from "../icons.slint";
+
+export component FilesView inherits Rectangle {
+    VerticalLayout {
+        padding-top: 12px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+
+        SourceBar { }
+
+        SearchBox {
+            placeholder: "Search files";
+            edited(t) => { Actions.files-query(t); }
+        }
+
+        // collapsible filter header: categories, found formats, smart picks
+        Rectangle {
+            vertical-stretch: 0;
+            clip: true;
+            height: Store.filters-open ? hdr.preferred-height : 0px;
+            animate height { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-in-out; }
+
+            hdr := VerticalLayout {
+                spacing: 8px;
+                y: 0;
+
+                FlexboxLayout {
+                    spacing: 5px;
+                    for c in Store.categories : Chip {
+                        label: c.label;
+                        count: c.count-text;
+                        selected: c.selected;
+                        clicked => { Actions.files-category(c.key); }
+                    }
+                }
+
+                if Store.extensions.length > 0 : Rectangle {
+                    height: min(exts.preferred-height, 48px);
+                    ScrollView {
+                        exts := FlexboxLayout {
+                            spacing: 4px;
+                            for e in Store.extensions : Chip {
+                                label: e.label;
+                                count: e.count-text;
+                                selected: e.selected;
+                                compact: true;
+                                clicked => { Actions.files-ext(e.key); }
+                            }
+                        }
+                    }
+                }
+
+                FlexboxLayout {
+                    spacing: 5px;
+                    for s in Store.smart-chips : Chip {
+                        label: s.label;
+                        count: s.count-text;
+                        selected: s.selected;
+                        compact: true;
+                        clicked => { Actions.files-smart(s.key); }
+                    }
+                }
+            }
+        }
+
+        // toolbar
+        HorizontalLayout {
+            spacing: 6px;
+            padding-left: 2px;
+            UiText {
+                text: Store.files-summary;
+                font-size: 10px;
+                color: Theme.text-dim;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            TextButton {
+                text: Store.filters-open ? "Hide filters" : "Filters";
+                icon: Icons.sliders;
+                clicked => { Store.filters-open = !Store.filters-open; }
+            }
+            Chip {
+                label: Store.files-sort-label;
+                compact: true;
+                clicked => { Actions.files-sort(); }
+            }
+        }
+
+        // stage-all strip
+        Rectangle {
+            height: Store.stage-label != "" ? 28px : 0px;
+            clip: true;
+            vertical-stretch: 0;
+            animate height { duration: Store.reduce-motion ? 1ms : 220ms; easing: ease-out; }
+            TextButton {
+                x: 0;
+                width: parent.width;
+                height: 26px;
+                text: Store.stage-label;
+                icon: Icons.folder-plus;
+                clicked => { Actions.stage-filtered(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            ListView {
+                for f[i] in Store.files : FileRow {
+                    index: i;
+                    file: f;
+                    stage => { Actions.stage-path(f.path, false); }
+                }
+            }
+            if Store.files.length == 0 : UiText {
+                text: Store.scan-state == 1 ? "Scanning files…" : (Store.hide-staged-items ? "No unarranged files match" : "No files match");
+                font-size: 11px;
+                color: Theme.text-faint;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                width: parent.width - 40px;
+            }
+        }
+    }
+}

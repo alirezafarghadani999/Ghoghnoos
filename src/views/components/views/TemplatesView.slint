@@ -1,0 +1,41 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { TemplateCard } from "../templateCard.slint";
+import { UiText, TextButton } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+export component TemplatesView inherits Rectangle {
+    VerticalLayout {
+        padding-top: 14px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            padding-left: 4px;
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                UiText { text: "Templates"; font-size: 15px; }
+                UiText { text: "Ready-made structures. Tweak them or build your own."; font-size: 9px; color: Theme.text-faint; overflow: elide; }
+            }
+            TextButton {
+                text: "New";
+                icon: Icons.plus;
+                y: 2px;
+                clicked => { Actions.template-new(); }
+            }
+        }
+
+        ListView {
+            vertical-stretch: 1;
+            for t[i] in Store.templates : TemplateCard {
+                index: i;
+                template: t;
+                clicked => { Actions.template-select(t.id); }
+            }
+        }
+    }
+}

@@ -1,85 +1,150 @@
-use std::path::PathBuf;
+use std::time::Duration;
 
-use slint::{ComponentHandle, SharedString, Weak, language::AccessibleRole::Switch};
-use sysinfo::ProcessStatus::Idle;
+use slint::ComponentHandle;
 
-use crate::{Dashboard, DriveStruct, controllers::{ContextController, lib::ContextViews::{ContextViews, Explore::{self, DrivesView, FileExploreView}}}, models::drive::DriveType, services::{self, ListStorageDetailService::ListStorageDetailService}};
+use crate::{
+    controllers::{
+        lib::{
+            AppState::{AppState, Shared, UserPreferences},
+            ContextViews::{ContextViews, Explore::DrivesView},
+            ScanDriver,
+        },
+        ContextController::{
+            DriveViewController, FileExploreViewController, FilesViewController, FoldersViewController,
+            TemplatesViewController, WorkspaceController,
+        },
+    },
+    services::ListStorageDetailService::ListStorageDetailService,
+    Actions, Dashboard, Store,
+};
 
-pub struct DashboardController{
+pub struct DashboardController {
     pub ContextView: ContextViews,
 }
 
-impl DashboardController{
-pub fn show(&self) {
-    let dashboardView = Dashboard::new().unwrap();
+impl DashboardController {
+    pub fn show(&self) {
+        let ui = Dashboard::new().unwrap();
+        let st: Shared = std::rc::Rc::new(std::cell::RefCell::new(AppState::new(ListStorageDetailService.GetDrives())));
 
-    let dashboard_weak = dashboardView.as_weak();
-
-    let current_path = std::rc::Rc::new(
-        std::cell::RefCell::new(None::<PathBuf>)
-    );
-
-    let path_clone = current_path.clone();
-
-    dashboardView.on_ViewID_changed(move |id| {
-        if let Some(ui) = dashboard_weak.upgrade() {
-
-            let view_id = ui.get_ViewID();
-
-            let storage = services::ListStorageDetailService::ListStorageDetailService;
-
-            Self::ContextHandler(
-                &ui,
-                storage,
-                path_clone.clone()
-            );
+        ui.global::<Store>().set_view_id(self.ContextView.to_id());
+        {
+            let state = st.borrow();
+            ui.global::<Store>().set_sidebar_folders_visible(state.preferences.sidebar_folders_visible);
+            ui.global::<Store>().set_compact_mode(state.preferences.compact_mode);
+            ui.global::<Store>().set_show_file_details(state.preferences.show_file_details);
+            ui.global::<Store>().set_reduce_motion(state.preferences.reduce_motion);
+            ui.global::<Store>().set_hide_staged_items(state.preferences.hide_staged_items);
+            ui.global::<Store>().set_drag_hints_visible(state.preferences.drag_hints_visible);
         }
-    });
 
-    dashboardView.set_ViewID(self.ContextView.to_id());
+        DriveViewController::DriveViewController(&ui, &st);
+        FileExploreViewController::FileExploreViewController(&ui, &st);
+        FoldersViewController::FoldersViewController(&ui, &st);
+        FilesViewController::FilesViewController(&ui, &st);
+        TemplatesViewController::TemplatesViewController(&ui, &st);
+        WorkspaceController::WorkspaceController(&ui, &st);
 
-    dashboardView.run().unwrap();
-}
-
- fn ContextHandler(
-    dashboardView: &Dashboard,
-    storage: ListStorageDetailService,
-    current_path: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>>
-) {
-    let view_id = dashboardView.get_ViewID();
-    match view_id {
-
-        id if id == ContextViews::ExploreView(DrivesView).to_id() => {
-
-            let weak = dashboardView.as_weak();
-            let path_clone = current_path.clone();
-
-            ContextController::DriveViewController::DriveViewController(
-                dashboardView,
-                storage,
-                move |path| {
-
-                    *path_clone.borrow_mut() = Some(path);
-
-                    if let Some(ui) = weak.upgrade() {
-                        ui.set_ViewID(ContextViews::ExploreView(FileExploreView).to_id());
+        // menu
+        {
+            let (weak, st) = (ui.as_weak(), st.clone());
+            ui.global::<Actions>().on_select_view(move |id| {
+                let Some(ui) = weak.upgrade() else { return };
+                ui.global::<Store>().set_view_id(id);
+                match id {
+                    1 | 2 => {
+                        ScanDriver::ensure(&ui, &st);
+                        ScanDriver::status(&ui, &st);
+                        ScanDriver::refresh_active(&ui, &st);
                     }
+                    3 => {}
+                    _ => {}
                 }
-            );
-        },
+                if id != 3 && st.borrow().editing.is_some() {
+                    st.borrow_mut().editing = None;
+                    st.borrow_mut().selected_template = None;
+                    ui.global::<Store>().set_editing(false);
+                    TemplatesViewController::refresh(&ui, &st);
+                }
+            });
+        }
 
-        id if id == ContextViews::ExploreView(FileExploreView).to_id() => {
+        // Persist UI preferences and immediately reflect changes in the source lists.
+        {
+            let (weak, st) = (ui.as_weak(), st.clone());
+            ui.global::<Actions>().on_set_preference(move |key, value| {
+                let Some(ui) = weak.upgrade() else { return };
+                let affects_source_lists = {
+                    let mut state = st.borrow_mut();
+                    match key {
+                        0 => {
+                            state.preferences.sidebar_folders_visible = value;
+                            ui.global::<Store>().set_sidebar_folders_visible(value);
+                        }
+                        1 => {
+                            state.preferences.compact_mode = value;
+                            ui.global::<Store>().set_compact_mode(value);
+                        }
+                        2 => {
+                            state.preferences.show_file_details = value;
+                            ui.global::<Store>().set_show_file_details(value);
+                        }
+                        3 => {
+                            state.preferences.reduce_motion = value;
+                            ui.global::<Store>().set_reduce_motion(value);
+                        }
+                        4 => {
+                            state.preferences.hide_staged_items = value;
+                            state.hide_staged = value;
+                            ui.global::<Store>().set_hide_staged_items(value);
+                        }
+                        5 => {
+                            state.preferences.drag_hints_visible = value;
+                            ui.global::<Store>().set_drag_hints_visible(value);
+                        }
+                        _ => return,
+                    }
+                    state.preferences.save();
+                    key == 4
+                };
+                if affects_source_lists {
+                    crate::controllers::lib::AppState::rebind_left(&ui, &st);
+                }
+            });
+        }
+        {
+            let (weak, st) = (ui.as_weak(), st.clone());
+            ui.global::<Actions>().on_reset_preferences(move || {
+                let Some(ui) = weak.upgrade() else { return };
+                let defaults = UserPreferences::default();
+                {
+                    let mut state = st.borrow_mut();
+                    state.preferences = defaults.clone();
+                    state.hide_staged = defaults.hide_staged_items;
+                    state.preferences.save();
+                }
+                ui.global::<Store>().set_sidebar_folders_visible(defaults.sidebar_folders_visible);
+                ui.global::<Store>().set_compact_mode(defaults.compact_mode);
+                ui.global::<Store>().set_show_file_details(defaults.show_file_details);
+                ui.global::<Store>().set_reduce_motion(defaults.reduce_motion);
+                ui.global::<Store>().set_hide_staged_items(defaults.hide_staged_items);
+                ui.global::<Store>().set_drag_hints_visible(defaults.drag_hints_visible);
+                crate::controllers::lib::AppState::rebind_left(&ui, &st);
+            });
+        }
 
-            if current_path.borrow().is_some() {
-                ContextController::FileExploreViewController::FileExploreViewController(
-                    dashboardView,
-                    storage,
-                    current_path.clone()
-                );
-            }
-        },
+        // scanner results arrive through a channel; this timer moves them into the UI
+        let timer = slint::Timer::default();
+        {
+            let (weak, st) = (ui.as_weak(), st.clone());
+            timer.start(slint::TimerMode::Repeated, Duration::from_millis(80), move || {
+                if let Some(ui) = weak.upgrade() {
+                    ScanDriver::poll(&ui, &st);
+                }
+            });
+        }
 
-        _ => {}
+        ui.run().unwrap();
+        drop(timer);
     }
-}
 }
