@@ -1,26 +1,35 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Store, Actions } from "../../store.slint";
 import { Theme } from "../../theme.slint";
 import { DriveCard } from "../driveCard.slint";
-import { preViewDrive } from "../preViewDrive.slint";
 import { DirectoryCard } from "../directoryCard.slint";
 import { FileCard } from "../fileCard.slint";
-import { UiText, IconButton, Icon } from "../common.slint";
+import { UiText, IconButton, Icon, TextButton } from "../common.slint";
 import { Icons } from "../icons.slint";
 import { ViewSlot } from "ViewSlot.slint";
+import { SelectionBar } from "../SelectionBar.slint";
 
 export component ExploreView inherits Rectangle {
     in property <bool> active;
+    property <bool> location-open: false;
+    property <string> current-path: Store.explore-path;
+    changed current-path => { root.location-open = false; }
+    property <int> scope-revision: Store.scope-revision;
+    changed scope-revision => { root.location-open = false; }
+
 
     // 1) all drives
     ViewSlot {
+        width: parent.width; height: parent.height;
         active: root.active && !Store.explore-browsing;
         shift: -14px;
 
         VerticalLayout {
-            padding-top: 15px;
+            padding-top: 10px;
             padding-left: 8px;
             padding-right: 8px;
+            spacing: 6px;
+            UiText { text: Store.scope-picking-folder ? "1. Open a drive, then browse to your folder." : "Select a drive to browse its files."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
             ListView {
                 for drive[i] in Store.drives : DriveCard {
                     index: i;
@@ -35,49 +44,70 @@ export component ExploreView inherits Rectangle {
 
     // 2) browsing inside one drive
     ViewSlot {
+        width: parent.width; height: parent.height;
         active: root.active && Store.explore-browsing;
 
         VerticalLayout {
-            preViewDrive {
-                drive: Store.drives[max(0, Store.source-drive)];
-                height: 60px;
-                vertical-stretch: 0;
-                back2DriveView => { Actions.back2DriveView(); }
-            }
-
-            // path bar
+            padding-top: 6px; padding-left: 8px; padding-right: 8px; padding-bottom: 6px; spacing: 6px;
             Rectangle {
-                height: 34px;
-                vertical-stretch: 0;
+                height: 44px; vertical-stretch: 0;
                 HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 8px;
-                    spacing: 6px;
-                    IconButton {
-                        d: Icons.arrow-up;
-                        y: (parent.height - self.height) / 2;
-                        clicked => { Actions.explore-up(); }
+                    cross-axis-alignment: center; spacing: 4px;
+                    IconButton { d: Icons.back; label: "Back to drives"; clicked => { Actions.back2DriveView(); } }
+                    IconButton { d: Icons.arrow-up; label: "Parent source folder"; clicked => { Actions.explore-up(); } }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                        UiText { text: Store.explore-path; font-size: 11px; overflow: elide; }
+                        UiText { text: Store.explore-personal-root ? "Personal folders" : Store.explore-summary; font-size: 10px; color: Theme.text-dim; overflow: elide; }
                     }
+                    if !Store.explore-personal-root && !Store.scope-picking-folder : TextButton { text: root.location-open ? "Done" : "Organize…"; icon: Icons.sliders; clicked => { root.location-open = !root.location-open; } }
+                }
+            }
+            if !Store.explore-personal-root && (Store.scope-picking-folder || root.location-open) : VerticalLayout {
+                spacing: 5px; vertical-stretch: 0;
+                if Store.source-drive >= 0 && Store.source-drive < Store.drives.length : UiText { text: Store.drives[max(0, Store.source-drive)].free-text; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                UiText { text: Store.scope-picking-folder ? "Choose how much of this folder to scan" : "Scan this location"; font-size: 11px; color: Theme.success; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 5px;
+                    TextButton { text: "This folder"; enabled: !Store.explore-loading && Store.explore-error == ""; clicked => { root.location-open = false; Actions.scan-folder(false); } }
+                    TextButton { text: "With subfolders"; positive: true; enabled: !Store.explore-loading && Store.explore-error == ""; clicked => { root.location-open = false; Actions.scan-folder(true); } }
+                }
+                if !Store.scope-picking-folder && Store.explore-can-use-destination && !Store.explore-loading && Store.explore-error == "" : TextButton {
+                    text: "Use this folder as destination"; icon: Icons.folder;
+                    clicked => { root.location-open = false; Actions.ws-use-existing-folder(Store.explore-path); }
+                }
+            }
+            if Store.explore-personal-root : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 10px;
+                    spacing: 9px;
                     UiText {
-                        text: Store.explore-path;
-                        font-size: 10px;
+                        text: Store.explore-shortcuts.length > 0 ? "Choose a personal folder" : "No local personal folders available";
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    for entry in Store.explore-shortcuts : TextButton {
+                        text: entry.name;
+                        icon: Icons.folder;
+                        clicked => { Actions.explore-open(entry.path); }
+                    }
+                    if Store.explore-shortcuts.length == 0 : UiText {
+                        text: "Choose another drive to organize files.";
                         color: Theme.text-dim;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
-                    UiText {
-                        text: Store.explore-summary;
-                        font-size: 9px;
-                        color: Theme.text-faint;
+                        font-size: 11px;
+                        wrap: word-wrap;
                     }
                 }
             }
-
-            Rectangle {
-                vertical-stretch: 1;
+            if !Store.scope-picking-folder && !Store.explore-personal-root && (Store.explore-entries.length > 0 || Store.explore-select-mode) : SelectionBar { kind: 1; idle-label: ""; }
+            if !Store.explore-personal-root : Rectangle {
+                vertical-stretch: 1; min-height: 0px; clip: true;
                 ListView {
                     for entry[i] in Store.explore-entries : Rectangle {
-                        height: Store.compact-mode ? 23px : 26px;
+                        height: Store.compact-mode ? 28px : 34px;
                         if entry.is-dir : DirectoryCard {
                             index: i;
                             Directory: entry;
@@ -92,7 +122,7 @@ export component ExploreView inherits Rectangle {
                     }
                 }
                 if Store.explore-entries.length == 0 : UiText {
-                    text: Store.hide-staged-items ? "No unarranged items in this folder" : "This folder is empty";
+                    text: Store.explore-loading ? "Loading folder…" : (Store.explore-error != "" ? Store.explore-error : (Store.hide-staged-items ? "No unarranged items in this folder" : "This folder is empty"));
                     font-size: 10px;
                     color: Theme.text-faint;
                     horizontal-alignment: center;

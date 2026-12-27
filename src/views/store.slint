@@ -1,8 +1,18 @@
-import { DriveStruct, ItemStruct, ChipStruct, CrumbStruct, WFolderStruct, TemplateStruct, TFolderRow, TRuleRow } from "structs.slint";
+import { DriveStruct, ItemStruct, ChipStruct, CrumbStruct, WFolderStruct, TemplateStruct, TFolderRow, TRuleRow, ToolRow } from "structs.slint";
 
 // State pushed from Rust into the UI.
 export global Store {
     in-out property <int> view-id: 0;
+    in property <bool> starting: true;
+    in property <bool> guide-seen: false;
+    in property <bool> scan-all-drives: false;
+    in property <int> scope-kind: 0; // 0 none, 1 folder, 2 drive, 3 all
+    in property <string> scope-path;
+    in property <int> scope-revision;
+    in property <string> ws-destination-path;
+    in-out property <bool> guide-visible: true;
+    in property <int> scan-source-drive: -1;
+    in-out property <bool> scope-picking-folder: false;
     in property <[DriveStruct]> drives;
 
     // User preferences are restored from the per-user settings file on startup.
@@ -12,18 +22,55 @@ export global Store {
     in-out property <bool> reduce-motion: false;
     in-out property <bool> hide-staged-items: true;
     in-out property <bool> drag-hints-visible: true;
+    in property <bool> show-row-actions: true;
+    in property <int> default-files-sort: 0;
+    in property <int> default-workspace-sort: 0;
     in property <int> source-drive: -1;
     in property <int> target-drive: 0;
 
+    in-out property <bool> focus-mode: false;
+    in property <string> scope-label: "Choose a source";
+    in property <int> experience-total;
+    in property <int> experience-arranged;
+    in property <int> experience-score: -1;
+    in property <[ToolRow]> experience-collections;
+    in property <[ToolRow]> experience-history;
+    in property <[ToolRow]> experience-moves;
+    in property <string> experience-moves-status;
+    in property <int> experience-loose;
+    in property <bool> experience-partial;
+    in property <int> session-moved;
+    in property <int> session-copied;
+    in property <int> session-issues;
+    in property <int> session-before;
+    in property <int> session-after;
+    in property <bool> session-has-transfer;
     // scanning
-    in property <int> scan-state: 0;        // 0 idle, 1 scanning, 2 done
+    in property <int> scan-state: 0;        // 0 idle, 1 scanning, 2 done, 3 stopped
     in property <string> scan-text;
 
     // explore
     in property <bool> explore-browsing: false;
+    in property <bool> explore-can-use-destination;
+    in property <bool> explore-loading: false;
+    in property <string> explore-error;
+    in property <bool> explore-personal-root;
+    in property <[ItemStruct]> explore-shortcuts;
     in property <string> explore-path;
     in property <[ItemStruct]> explore-entries;
     in property <string> explore-summary;
+
+    // preview
+    in property <bool> preview-open;
+    in property <string> preview-name;
+    in property <string> preview-path;
+    in property <string> preview-detail;
+    in property <image> preview-image;
+    in property <bool> preview-has-image;
+    in property <bool> preview-media;
+    in property <bool> preview-playing;
+    in property <bool> preview-can-open;
+    in property <bool> ws-opening-folder;
 
     // folders
     in property <[ItemStruct]> folders;
@@ -32,12 +79,26 @@ export global Store {
     in property <int> folders-sort: 0;
     in property <string> folders-depth-label: "All levels";
 
+    // Independent selection models, aligned with the visible list rows.
+    in property <bool> files-select-mode;
+    in property <[bool]> files-selection;
+    in property <int> files-selected-count;
+    in property <bool> explore-select-mode;
+    in property <[bool]> explore-selection;
+    in property <int> explore-selected-count;
+    in property <bool> board-select-mode;
+    in property <[bool]> board-selection;
+    in property <int> board-selected-count;
+
     // files
     in property <[ItemStruct]> files;
     in property <string> files-summary;
     in property <[ChipStruct]> categories;
     in property <[ChipStruct]> extensions;
     in property <[ChipStruct]> smart-chips;
+    in property <int> files-sort-order;
+    in property <bool> files-filters-active;
+    in property <string> files-active-filters;
     in property <string> files-sort-label: "Size";
     in property <string> stage-label;
     in-out property <bool> filters-open: false;
@@ -69,7 +130,41 @@ export global Store {
     in property <string> ws-summary-text;
     in property <int> ws-total-items;
     in property <int> ws-clashes;
+    in property <bool> ws-can-undo;
+    in property <int> ws-add-pulse;
+    in property <bool> ws-can-redo;
+    in property <bool> ws-reviewing;
+    in property <bool> ws-conflicts-only;
+    in property <int> ws-sort-order;
+    in property <int> ws-selected: -1;
+    in property <string> ws-selected-name;
+    in property <string> ws-selected-path;
+    in property <string> ws-selected-issue;
+    in property <string> ws-selected-destination;
     in property <bool> ws-over-capacity;
+
+    in property <int> active-tool;
+    in property <int> tool-phase;
+    in property <string> tool-title;
+    in property <string> tool-status;
+    in property <string> tool-detail;
+    in property <[ToolRow]> tool-rows;
+    in property <bool> tool-can-run;
+    in property <bool> tool-can-up;
+    in property <bool> tool-is-move;
+    in-out property <string> snapshot-path;
+    in-out property <string> snapshot-parent;
+    in property <int> snapshot-picker-mode;
+    in property <string> snapshot-picker-path;
+    in property <string> snapshot-picker-status;
+    in property <bool> snapshot-picker-loading;
+    in property <bool> snapshot-picker-valid;
+    in property <[ToolRow]> snapshot-picker-rows;
+    in property <bool> snapshot-layout-only;
+    in property <[ToolRow]> snapshot-recent;
+    in property <bool> ws-execution-locked;
+    in property <string> ws-project-name;
+    in property <string> edit-preview;
 
     // toast
     in property <string> toast-text;
@@ -81,10 +176,19 @@ export global Actions {
     callback select-view(int);
     callback set-preference(int, bool);
     callback reset-preferences();
+    callback set-default-sort(int, int);
 
     // explore
     callback select-drive(DriveStruct);
     callback set-source-drive(int);
+    callback rescan();
+    callback scan-folder(bool);
+    callback scan-drive-scope(int);
+    callback scan-all-drives();
+    callback dismiss-guide();
+    callback suggest-category(int);
+    callback browse-category(int);
+    callback stop-scan();
     callback explore-open(string);
     callback explore-up();
     callback back2DriveView();
@@ -94,14 +198,28 @@ export global Actions {
     callback folders-sort(int);
     callback folders-depth();
     callback folders-query(string);
+    callback folders-toggle(string);
+    callback preview-file(string);
+    callback preview-close();
+    callback preview-play();
+    callback preview-external();
+    callback ws-open-item(int);
 
     // files
     callback files-category(string);
     callback files-ext(string);
     callback files-smart(string);
-    callback files-sort();
+    callback files-sort(int);
+    callback files-clear-filters();
     callback files-query(string);
     callback stage-filtered();
+    callback selection-mode(int);
+    callback selection-toggle(int, int);
+    callback selection-all(int);
+    callback selection-clear(int);
+    callback stage-selected(int);
+    callback board-remove-selected();
+    callback board-move-selected(int);
 
     // staging + drag and drop
     callback stage-path(string, bool);
@@ -113,11 +231,45 @@ export global Actions {
     callback select-target-drive(int);
     callback ws-open(int);
     callback ws-up();
-    callback ws-new-folder(string);
+    callback ws-new-folder(string) -> bool;
+    callback ws-use-existing-folder(string);
     callback ws-rename-folder(int, string);
     callback ws-delete-folder(int);
     callback ws-unstage(int);
     callback ws-clear();
+    callback ws-history(bool);
+    callback ws-query(string);
+    callback ws-sort(int);
+    callback ws-conflicts(bool);
+    callback ws-review(bool);
+    callback ws-select-item(int);
+    callback ws-rename-item(int, string);
+    callback ws-move-item(int, int);
+
+    callback open-tool(int);
+    callback close-tool();
+    callback tool-preview(bool);
+    callback tool-execute();
+    callback tool-stop();
+    callback tool-pick(int);
+    callback tool-up();
+    callback tool-explore(int);
+    callback tool-stage-copies(int);
+    callback load-move-history();
+    callback snapshot-path-edited();
+    callback snapshot-picker-open(bool);
+    callback snapshot-picker-browse(string);
+    callback snapshot-picker-up();
+    callback snapshot-picker-close();
+    callback snapshot-picker-select();
+    callback snapshot-create(string, bool);
+    callback snapshot-recent-pick(int);
+    callback snapshot-review(string);
+    callback snapshot-restore(bool);
+    callback project-change(string, int);
+    callback project-remove(string);
+    callback template-preview();
+    callback edit-rule-condition(int, int, string);
 
     // templates
     callback template-select(int);
@@ -126,6 +278,7 @@ export global Actions {
     callback template-apply();
     callback template-save();
     callback template-delete();
+    callback template-remove(int);
     callback edit-name(string);
     callback edit-desc(string);
     callback edit-folder(int, string);

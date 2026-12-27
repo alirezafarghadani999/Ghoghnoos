@@ -1,97 +1,51 @@
-import "../../static/fonts/ABeeZee-Regular.ttf";
 import { DriveStruct } from "../structs.slint";
 import { DiskUsageIcon } from "diskUsageIcon.slint";
-import { Appear } from "common.slint";
+import { Store } from "../store.slint";
+import { Theme } from "../theme.slint";
+import { Appear, UiText, Icon } from "common.slint";
+import { Icons } from "icons.slint";
 
 export component DriveCard inherits Appear {
     in property <DriveStruct> drive;
-    height: 62px;
-
+    in property <bool> back: false;
+    height: Store.compact-mode ? 55px : 64px;
     callback selectDrive(driveData: DriveStruct);
 
-    property <float> progress: drive.size > 0
-        ? (drive.size - drive.available_space) / drive.size
-        : 0;
-
-    ta := TouchArea {
-        mouse-cursor: MouseCursor.pointer;
-        clicked => {
-            root.selectDrive( root.drive );
-        }
-    }
-
-    states [
-        visible when ta.has-hover: {
-            box.background: #1F1F1F;
-        }
-    ]
-
-    box := Rectangle {
-        width: parent.width - 10px;
-        min-height: 55px;
-        border-color: #575757;
+    Rectangle {
+        x: 4px;
+        y: 2px;
+        width: parent.width - 8px;
+        height: parent.height - 4px;
+        border-color: !Store.scan-all-drives && root.drive.ID == Store.source-drive ? Theme.success : (pointer.has-hover ? Theme.selected-border : Theme.border);
         border-width: 1px;
         border-radius: 10px;
-        background: #1f1f1f00;
+        background: !Store.scan-all-drives && root.drive.ID == Store.source-drive ? Theme.success-bg : (pointer.has-hover ? Theme.card-hover : Theme.card);
+        animate background, border-color { duration: Store.reduce-motion ? 1ms : 150ms; }
+        clip: true;
+        accessible-role: button;
+        accessible-label: root.back ? "Back to drives" : "Explore " + root.drive.title;
+        accessible-action-default => { root.selectDrive(root.drive); }
 
-        animate background {
-            duration: 250ms;
-        }
-    }
-
-    HorizontalLayout {
-
-        padding-left: 15px;
-        padding-top: 12px;
-        spacing: 10px;
-
-        DiskUsageIcon {
-            progress: progress;
-        }
-        VerticalLayout {
-            height: 100%;
-            alignment: LayoutAlignment.start;
-            horizontal-stretch: 2;
-            Text {
-                font-family: "ABeeZee";
-                font-size: 16px;
-                color: #ffffff;
-                text : drive.title;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 9px;
+            cross-axis-alignment: center;
+            if root.back : Icon { d: Icons.back; glyph: 14px; tint: Theme.text-dim; }
+            DiskUsageIcon { progress: root.drive.ratio; }
+            VerticalLayout {
+                min-width: 0px;
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                UiText { font-size: 15px; text: root.drive.title; overflow: elide; }
+                UiText { font-size: 10px; text: root.drive.free-text; color: Theme.text-dim; overflow: elide; }
             }
-            Text {
-                font-family: "ABeeZee";
-                font-size: 10px;
-                color: #979797;
-                text : drive.drive-type;
-            }
+            if !root.back : Icon { d: Icons.chevron; glyph: 12px; tint: Theme.text-dim; }
         }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: end;
-            HorizontalLayout {
-                alignment: end;
-                padding-right: 20px;
-                padding-bottom: 5px;
-                Text {
-                    font-family: "ABeeZee";
-                    font-size: 10px;
-                    color: #979797;
-                    text : drive.size + "GB";
-                }
-                Text {
-                    font-family: "ABeeZee";
-                    font-size: 10px;
-                    color: #979797;
-                    text : "/";
-                }
-                Text {
-                    font-family: "ABeeZee";
-                    font-size: 10px;
-                    color: #979797;
-                    text : drive.size - drive.available_space + "GB";
-                }
-            }
+        pointer := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { root.selectDrive(root.drive); }
         }
-
     }
 }

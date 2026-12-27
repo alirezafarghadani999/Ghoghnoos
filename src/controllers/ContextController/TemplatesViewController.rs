@@ -1,4 +1,4 @@
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{collections::BTreeMap, time::{SystemTime, UNIX_EPOCH}};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -8,14 +8,20 @@ use crate::{
         lib::AppState::{rebind_left, toast, Editing, Shared},
     },
     models::template::{clean_path, Template, TemplateRule},
-    services::{FormatService::format_count, TemplateStoreService},
+    services::{FormatService::format_count, TemplateStoreService, TransferService},
     Actions, Dashboard, Store, TFolderRow, TRuleRow, TemplateStruct,
 };
 
 pub fn TemplatesViewController(ui: &Dashboard, st: &Shared) {
     {
         let mut templates = Template::builtins();
-        templates.extend(TemplateStoreService::LoadCustom());
+        match TemplateStoreService::LoadCustom() {
+            Ok(custom) => templates.extend(custom),
+            Err(_) => {
+                st.borrow_mut().templates_load_failed = true;
+                toast(ui, st, "Couldn't open saved templates. The saved file was kept.");
+            }
+        }
         st.borrow_mut().templates = templates;
     }
     refresh(ui, st);
@@ -80,18 +86,33 @@ pub fn TemplatesViewController(ui: &Dashboard, st: &Shared) {
         push_editor(&ui, st);
     });
     on!(on_edit_rule_exts, |ui, st, i, t| {
+        ui.global::<Store>().set_edit_preview("".into());
         if let Some(e) = st.borrow_mut().editing.as_mut() {
             if let Some(r) = e.template.rules.get_mut(i as usize) { r.exts = t.to_string(); }
         }
     });
     on!(on_edit_rule_folder, |ui, st, i, t| {
+        ui.global::<Store>().set_edit_preview("".into());
         if let Some(e) = st.borrow_mut().editing.as_mut() {
             if let Some(r) = e.template.rules.get_mut(i as usize) { r.folder = t.to_string(); }
         }
     });
+    on!(on_edit_rule_condition, |ui, st, i, kind, value| {
+        ui.global::<Store>().set_edit_preview("".into());
+        if let Some(editor) = st.borrow_mut().editing.as_mut() {
+            if let Some(rule) = editor.template.rules.get_mut(i as usize) {
+                match kind {
+                    0 => rule.name_contains = value.to_string(),
+                    1 => rule.min_mib = value.to_string(),
+                    _ => {},
+                }
+            }
+        }
+    });
+    on!(on_template_preview, |ui, st| { preview(&ui, st); });
     on!(on_add_rule, |ui, st| {
         if let Some(e) = st.borrow_mut().editing.as_mut() {
-            e.template.rules.push(TemplateRule { exts: String::new(), folder: String::new() });
+            e.template.rules.push(TemplateRule::default());
             e.fresh_rule = Some(e.template.rules.len() - 1);
         }
         push_editor(&ui, st);
@@ -116,17 +137,25 @@ pub fn TemplatesViewController(ui: &Dashboard, st: &Shared) {
     on!(on_template_apply, |ui, st| { apply(&ui, st); });
     on!(on_template_save, |ui, st| { save(&ui, st); });
     on!(on_template_delete, |ui, st| {
-        {
-            let mut s = st.borrow_mut();
-            let Some(idx) = s.editing.as_ref().and_then(|e| e.index) else { return };
-            if s.templates.get(idx).map_or(false, |t| !t.builtin) {
-                s.templates.remove(idx);
-                TemplateStoreService::SaveCustom(&s.templates);
-            }
-        }
-        close(&ui, st);
-        toast(&ui, st, "Template deleted");
+        let index = st.borrow().editing.as_ref().and_then(|e| e.index);
+        if let Some(index) = index { remove(&ui, st, index); }
     });
+    on!(on_template_remove, |ui, st, index| {
+        if let Ok(index) = usize::try_from(index) { remove(&ui, st, index); }
+    });
+}
+
+fn remove(ui: &Dashboard, st: &Shared, index: usize) {
+    let removed = {
+        let mut s = st.borrow_mut();
+        if !s.templates.get(index).is_some_and(|template| !template.builtin) { return; }
+        let mut templates = s.templates.clone();
+        templates.remove(index);
+        if s.templates_load_failed || TemplateStoreService::SaveCustom(&templates).is_err() { false }
+        else { s.templates = templates; true }
+    };
+    if removed { close(ui, st); }
+    toast(ui, st, if removed { "Template removed · files unchanged" } else { "Couldn't delete the saved template" });
 }
 
 fn close(ui: &Dashboard, st: &Shared) {
@@ -161,8 +190,9 @@ pub fn refresh(ui: &Dashboard, st: &Shared) {
 /// Pushes the working copy into the editor sheet.
 pub fn push_editor(ui: &Dashboard, st: &Shared) {
     let store = ui.global::<Store>();
+    store.set_edit_preview("".into());
     let mut s = st.borrow_mut();
-    let target = s.drives.get(s.target).map(|d| d.title()).unwrap_or_default();
+    let target = if s.scope_kind() == 1 { "selected folder".to_string() } else { s.drives.get(s.target).map(|d| d.title()).unwrap_or_default() };
     let Some(e) = s.editing.as_mut() else {
         store.set_editing(false);
         return;
@@ -193,77 +223,119 @@ pub fn push_editor(ui: &Dashboard, st: &Shared) {
         t.rules
             .iter()
             .enumerate()
-            .map(|(i, r)| TRuleRow { exts: r.exts.as_str().into(), folder: r.folder.as_str().into(), fresh: fresh_r == Some(i) })
+            .map(|(i, r)| TRuleRow {
+                exts: r.exts.as_str().into(), folder: r.folder.as_str().into(), fresh: fresh_r == Some(i),
+                name_contains: r.name_contains.as_str().into(), min_mib: r.min_mib.as_str().into(),
+            })
             .collect::<Vec<_>>(),
     )));
     store.set_editing(true);
 }
 
 fn save(ui: &Dashboard, st: &Shared) {
-    let msg;
-    {
+    let saved = {
         let mut s = st.borrow_mut();
-        let Some(e) = s.editing.take() else { return };
-        let mut t = e.template;
-        if t.name.trim().is_empty() {
-            t.name = "Untitled".into();
-        }
-        t.builtin = false;
-        let overwrite = e.index.filter(|i| s.templates.get(*i).map_or(false, |x| !x.builtin));
-        match overwrite {
-            Some(i) => {
-                s.templates[i] = t.clone();
-                msg = "Template saved";
-                s.selected_template = Some(i);
-                s.editing = Some(Editing { template: t, index: Some(i), is_new: false, fresh_folder: None, fresh_rule: None });
+        let Some(editor) = s.editing.as_ref() else { return };
+        let overwrite = editor.index.filter(|&index| s.templates.get(index).is_some_and(|template| !template.builtin));
+        let mut template = editor.template.clone();
+        if template.name.trim().is_empty() { template.name = "Untitled".into(); }
+        template.builtin = false;
+        let mut templates = s.templates.clone();
+        let index = if let Some(index) = overwrite {
+            templates[index] = template.clone();
+            index
+        } else {
+            if templates.iter().any(|existing| existing.builtin && existing.name == template.name) {
+                template.name.push_str(" (mine)");
             }
-            None => {
-                if s.templates.iter().any(|x| x.builtin && x.name == t.name) {
-                    t.name = format!("{} (mine)", t.name);
-                }
-                t.id = format!(
-                    "custom-{}",
-                    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
-                );
-                s.templates.push(t.clone());
-                let i = s.templates.len() - 1;
-                msg = "Saved to your templates";
-                s.selected_template = Some(i);
-                s.editing = Some(Editing { template: t, index: Some(i), is_new: false, fresh_folder: None, fresh_rule: None });
-            }
+            template.id = format!("custom-{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos());
+            templates.push(template.clone());
+            templates.len() - 1
+        };
+        if s.templates_load_failed || TemplateStoreService::SaveCustom(&templates).is_err() {
+            false
+        } else {
+            s.templates = templates;
+            s.selected_template = Some(index);
+            s.editing = Some(Editing { template, index: Some(index), is_new: false, fresh_folder: None, fresh_rule: None });
+            true
         }
-        if !TemplateStoreService::SaveCustom(&s.templates) {
-            // keep working even if the config folder is read-only
-        }
+    };
+    if saved { close(ui, st); }
+    toast(ui, st, if saved { "Template saved" } else { "Couldn't save the template. Your edits are still open." });
+}
+
+fn preview(ui: &Dashboard, st: &Shared) {
+    let store = ui.global::<Store>();
+    let s = st.borrow();
+    let Some(editor) = &s.editing else { return };
+    if !editor.template.sort_files {
+        store.set_edit_preview("This template creates folders only".into());
+        return;
     }
-    refresh(ui, st);
-    push_editor(ui, st);
-    toast(ui, st, msg);
+    let rules = match editor.template.matchers() {
+        Ok(rules) => rules,
+        Err(error) => { store.set_edit_preview(error.into()); return; }
+    };
+    if s.scan.drive.is_none() || s.scan.running || s.scan.stopped {
+        store.set_edit_preview("Complete a source scan to preview these rules".into());
+        return;
+    }
+    let misc = clean_path(&editor.template.misc_name);
+    let staged = s.staged.borrow();
+    let mut counts = BTreeMap::new();
+    for file in s.scan.files.borrow().iter() {
+        if !s.source_in_scope(&file.path, false) || file.path.ancestors().any(|p| staged.contains_key(p)) || !TransferService::plan_source_allowed(&file.path) { continue; }
+        let path = rules.iter().find(|rule| rule.matches(file)).map(|rule| rule.folder.as_str())
+            .or_else(|| (editor.template.misc_enabled && !misc.is_empty()).then_some(misc.as_str()));
+        if let Some(path) = path { *counts.entry(path).or_insert(0u64) += 1; }
+    }
+    let count = counts.values().sum::<u64>();
+    let mut summary = counts.iter().take(6).map(|(folder, count)| format!("{folder}: {}", format_count(*count))).collect::<Vec<_>>().join(" · ");
+    if counts.len() > 6 { summary.push_str(&format!(" · +{} folders", counts.len() - 6)); }
+    store.set_edit_preview(if count == 0 { "No unarranged files match".into() } else { format!("{} files · {summary}", format_count(count)).into() });
 }
 
 /// Creates the template's folders in the open virtual folder and (optionally) places scanned files by rule.
 fn apply(ui: &Dashboard, st: &Shared) {
-    let (template, plan, files, staged, scan_ready) = {
+    if ui.global::<Store>().get_scope_picking_folder() { toast(ui, st, "Choose your folder scope first"); return; }
+    let (template, files, staged, scan_ready, scan_running, eligible) = {
         let s = st.borrow();
         let Some(e) = s.editing.as_ref() else { return };
-        let Some(plan) = s.plan() else { return };
-        (e.template.clone(), plan, s.scan.files.clone(), s.staged.clone(), s.scan.drive.is_some())
+        let relevant_scan = s.scan.drive.is_some();
+        let eligible = s.scan.files.borrow().iter().map(|f| s.source_in_scope(&f.path, false)).collect::<Vec<_>>();
+        (e.template.clone(), s.scan.files.clone(), s.staged.clone(),
+            relevant_scan && !s.scan.running && !s.scan.stopped, relevant_scan && s.scan.running, eligible)
     };
-
-    let folders_made;
+    if template.sort_files && scan_running {
+        toast(ui, st, "Wait for the scan to finish before sorting files");
+        return;
+    }
+    let rules = match template.matchers() {
+        Ok(rules) => rules,
+        Err(error) => { toast(ui, st, &error); return; }
+    };
+    let valid_path = |raw: &str| {
+        let cleaned = clean_path(raw);
+        !cleaned.is_empty() && cleaned.split('/').all(crate::services::TransferService::windows_name_allowed)
+    };
+    if template.folders.iter().any(|f| !valid_path(f)) || rules.iter().any(|r| !valid_path(&r.folder))
+        || (template.misc_enabled && !valid_path(&template.misc_name)) {
+        toast(ui, st, "Template contains an invalid destination folder name");
+        return;
+    }
+    if matches!(st.borrow().tools.active, 1 | 5) || st.borrow().plan().is_none() {
+        toast(ui, st, "Close the active tool and choose a destination first"); return;
+    }
+    let mut folders_made = 0;
     let mut placed = 0u64;
-    {
-        let mut p = plan.borrow_mut();
+    WorkspaceController::edit(ui, st, |p| {
         let base = p.current;
         let before = p.folders.len();
         for f in &template.folders {
             p.ensure_path(base, f);
         }
-        for r in &template.rules {
-            if !clean_path(&r.folder).is_empty() {
-                p.ensure_path(base, &r.folder);
-            }
-        }
+        let rules: Vec<_> = rules.iter().map(|rule| (rule, p.ensure_path(base, &rule.folder))).collect();
         let misc = if template.misc_enabled && !clean_path(&template.misc_name).is_empty() {
             Some(p.ensure_path(base, &template.misc_name))
         } else {
@@ -272,16 +344,12 @@ fn apply(ui: &Dashboard, st: &Shared) {
         folders_made = p.folders.len() - before;
 
         if template.sort_files && scan_ready {
-            let map = template.ext_map();
             let files = files.borrow();
-            for f in files.iter() {
-                if staged.borrow().contains(&f.path) {
+            for (index, f) in files.iter().enumerate() {
+                if !eligible.get(index).copied().unwrap_or(false) || f.path.ancestors().any(|p| staged.borrow().contains_key(p)) || !TransferService::plan_source_allowed(&f.path) {
                     continue; // keep manual placements
                 }
-                let target = match map.get(&f.extension) {
-                    Some(path) => Some(p.ensure_path(base, path)),
-                    None => misc,
-                };
+                let target = rules.iter().find(|(rule, _)| rule.matches(f)).map(|(_, id)| *id).or(misc);
                 if let Some(t) = target {
                     if p.stage(f.path.clone(), f.name.clone(), f.size, false, t) {
                         placed += 1;
@@ -289,9 +357,7 @@ fn apply(ui: &Dashboard, st: &Shared) {
                 }
             }
         }
-    }
-    WorkspaceController::refresh(ui, st);
-    rebind_left(ui, st);
+    });
     let msg = if placed > 0 {
         format!("{} folders created · {} files placed", folders_made, format_count(placed))
     } else if template.sort_files && !scan_ready && !template.rules.is_empty() {
@@ -299,5 +365,6 @@ fn apply(ui: &Dashboard, st: &Shared) {
     } else {
         format!("{} folders created", folders_made)
     };
+    close(ui, st);
     toast(ui, st, &msg);
 }

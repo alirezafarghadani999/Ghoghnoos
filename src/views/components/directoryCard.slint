@@ -10,12 +10,10 @@ export component DirectoryCard inherits Appear {
     callback open();
     callback stage();
 
-    height: Store.compact-mode ? 23px : 26px;
-    transform-scale: ts.has-hover ? 1.015 : 1;
-    animate transform-scale { duration: Store.reduce-motion ? 1ms : 150ms; easing: ease-out; }
+    height: Store.compact-mode ? 28px : 34px;
 
     DragArea {
-        allow-copy: true;
+        allow-copy: !root.Directory.locked && !root.Directory.staged && !Store.scope-picking-folder;
         data: Actions.make-drag("D|" + root.Directory.path);
         drag-image: @image-url("../../static/icons/directoryIcon.svg");
 
@@ -32,13 +30,15 @@ export component DirectoryCard inherits Appear {
 
         HorizontalLayout {
             alignment: start;
+            cross-axis-alignment: center;
             padding-left: 10px;
-            padding-right: 6px;
+            padding-right: Store.scope-picking-folder ? 10px : 38px;
             spacing: 10px;
 
             Image {
                 source: @image-url("../../static/icons/directoryIcon.svg");
-                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
             }
 
             Text {
@@ -48,21 +48,25 @@ export component DirectoryCard inherits Appear {
                 overflow: elide;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                min-width: 0px;
             }
 
             if Directory.staged : UiText {
                 text: "placed";
                 font-size: 9px;
-                color: Theme.text-faint;
+                color: Theme.text-dim;
             }
         }
 
         add := IconButton {
             x: parent.width - self.width - 6px;
             y: (parent.height - self.height) / 2;
-            d: Icons.plus;
-            opacity: (ts.has-hover || add.hovered) ? 1 : 0;
-            visible: self.opacity > 0.01;
+            d: root.Directory.locked ? Icons.lock : (root.Directory.staged ? Icons.check : Icons.plus);
+            enabled: !root.Directory.locked && !root.Directory.staged;
+            accent: root.Directory.locked ? Theme.danger : Theme.success;
+            label: root.Directory.staged ? "Already in the plan" : root.Directory.locked ? "Outside scope or protected" : "Add " + root.Directory.name + " to the plan";
+            opacity: Store.show-row-actions || ts.has-hover || add.hovered || root.Directory.locked || root.Directory.staged ? 1 : 0;
+            visible: !Store.scope-picking-folder && self.opacity > 0.01;
             animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
             clicked => { root.stage(); }
         }

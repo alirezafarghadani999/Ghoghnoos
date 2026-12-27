@@ -1,0 +1,50 @@
+import { Store } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, TextButton } from "../common.slint";
+
+export component TutorialView inherits Rectangle {
+    callback close();
+    property <int> step: 0;
+    property <[string]> titles: ["Choose your source", "Choose a destination", "Build your plan", "Explore Studio", "Review safely", "Apply your plan"];
+    property <[string]> descriptions: ["Open Explore on the left and select a drive. Browse to a folder, then choose This folder or With subfolders to scan only what you need. For a drive-wide scan, choose its drive chip in Files or Folders (protected paths are excluded).", "Select a destination drive in the top row on the right. The capacity bar shows available space. The left panel is your source; the right panel is your proposed organization.", "Create a New folder on the right. Use the plus action beside source files or drag them onto the board or a destination folder. This stages a plan, not a physical move. Undo and Redo edit the plan.", "Open Studio / Mission Control for guided missions, planning progress, collections, the live destination tree and session results. Time Machine offers layout-only and full restore points.", "Choose Review plan to inspect arranged items and conflicts. Check names, destinations and available space. Clear plan removes planned entries, not original files.", "Choose Apply plan to open the transfer check. Review the ready items and explicitly confirm Copy or Move. Start with a test folder. Plan Undo does not undo completed physical transfers."];
+    background: #000000B8;
+    TouchArea { }
+    Rectangle {
+        width: min(660px, root.width - 48px);
+        height: min(400px, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.panel;
+        border-radius: 18px;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            HorizontalLayout {
+                height: 32px;
+                UiText { text: "GHOGHNOOS / QUICK START"; color: Theme.text-dim; font-size: 12px; horizontal-stretch: 1; }
+                TextButton { text: "Close"; clicked => { root.close(); } }
+            }
+            UiText { text: "STEP " + (root.step + 1) + " OF 6"; color: #9EE6C0; font-size: 11px; }
+            Rectangle {
+                height: 5px; background: Theme.track; border-radius: 3px;
+                Rectangle { x: 0px; y: 0px; height: parent.height; width: parent.width * (root.step + 1) / 6; background: #9EE6C0; border-radius: 3px; animate width { duration: Store.reduce-motion ? 1ms : 240ms; } }
+            }
+            UiText { text: root.titles[root.step]; font-size: 24px; }
+            HorizontalLayout {
+                spacing: 6px; alignment: start;
+                for title[i] in root.titles : TextButton {
+                    text: "" + (i + 1); primary: root.step == i; clicked => { root.step = i; }
+                }
+            }
+            UiText { text: root.descriptions[root.step]; font-size: 15px; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+            HorizontalLayout {
+                height: 34px;
+                TextButton { text: "Back"; enabled: root.step > 0; clicked => { root.step -= 1; } }
+                Rectangle { horizontal-stretch: 1; }
+                TextButton { text: root.step == 5 ? "Finish" : "Next"; primary: true; clicked => { if root.step == 5 { root.close(); } else { root.step += 1; } } }
+            }
+        }
+    }
+}

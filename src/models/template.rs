@@ -1,12 +1,30 @@
-use std::collections::HashMap;
+use super::file::File;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TemplateRule {
     /// "jpg, png, webp"
     pub exts: String,
     pub folder: String,
+    pub name_contains: String,
+    pub min_mib: String,
+}
+
+pub struct RuleMatcher {
+    pub folder: String,
+    extensions: Vec<String>,
+    contains: String,
+    min_bytes: u64,
+}
+
+impl RuleMatcher {
+    pub fn matches(&self, file: &File) -> bool {
+        (self.extensions.is_empty() || self.extensions.contains(&file.extension))
+            && (self.contains.is_empty() || file.name.to_lowercase().contains(&self.contains))
+            && file.size >= self.min_bytes
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -25,7 +43,7 @@ pub struct Template {
 }
 
 fn rule(exts: &str, folder: &str) -> TemplateRule {
-    TemplateRule { exts: exts.into(), folder: folder.into() }
+    TemplateRule { exts: exts.into(), folder: folder.into(), ..Default::default() }
 }
 
 fn tpl(id: &str, name: &str, desc: &str, folders: &[&str], rules: Vec<TemplateRule>) -> Template {
@@ -179,18 +197,47 @@ impl Template {
             .collect()
     }
 
-    /// extension -> folder path, first rule wins.
-    pub fn ext_map(&self) -> HashMap<String, String> {
-        let mut map = HashMap::new();
-        for r in &self.rules {
-            let folder = clean_path(&r.folder);
-            if folder.is_empty() {
-                continue;
+    pub fn matchers(&self) -> Result<Vec<RuleMatcher>, String> {
+        let mut matchers = Vec::new();
+        for (index, rule) in self.rules.iter().enumerate() {
+            let extensions = Self::rule_exts(rule);
+            let contains = rule.name_contains.trim().to_lowercase();
+            let folder = clean_path(&rule.folder);
+            let raw_min = rule.min_mib.trim();
+            if folder.is_empty() && extensions.is_empty() && contains.is_empty() && raw_min.is_empty() { continue; }
+            if folder.is_empty() || folder.split('/').any(|name| !crate::services::TransferService::windows_name_allowed(name)) {
+                return Err(format!("Rule {} needs a valid destination folder", index + 1));
             }
-            for e in Template::rule_exts(r) {
-                map.entry(e).or_insert_with(|| folder.clone());
+            let min_bytes = if raw_min.is_empty() { 0 } else {
+                raw_min.parse::<u64>().ok().and_then(|size| size.checked_mul(1024 * 1024))
+                    .ok_or_else(|| format!("Rule {} needs a whole number for minimum MiB", index + 1))?
+            };
+            if extensions.is_empty() && contains.is_empty() && raw_min.is_empty() {
+                return Err(format!("Rule {} needs at least one condition", index + 1));
             }
+            matchers.push(RuleMatcher { folder, extensions, contains, min_bytes });
         }
-        map
+        Ok(matchers)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::category::Category;
+
+    #[test]
+    fn legacy_rules_and_combined_conditions_match_in_order() {
+        let mut template = Template::blank();
+        let old = serde_json::from_str::<TemplateRule>(r#"{"exts":"pdf","folder":"Other"}"#).unwrap();
+        template.rules = vec![TemplateRule { exts: "pdf".into(), folder: "Invoices".into(), name_contains: "invoice".into(), min_mib: "2".into() }, old];
+        let rules = template.matchers().unwrap();
+        let mut file = File { name: "INVOICE.pdf".into(), extension: "pdf".into(), size: 2 * 1024 * 1024,
+            path: "test.pdf".into(), category: Category::Documents, modified: 0, dup: false };
+        assert_eq!(rules.iter().find(|rule| rule.matches(&file)).unwrap().folder, "Invoices");
+        file.size -= 1;
+        assert_eq!(rules.iter().find(|rule| rule.matches(&file)).unwrap().folder, "Other");
+        template.rules[0].min_mib = "invalid".into();
+        assert!(template.matchers().is_err());
     }
 }

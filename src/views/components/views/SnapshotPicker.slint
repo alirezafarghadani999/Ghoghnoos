@@ -1,0 +1,49 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, TextButton, Icon, IconButton, Spinner } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+// Independent in-app folder explorer. Never changes the organizing scope or stages files.
+export component SnapshotPicker inherits Rectangle {
+    background: Theme.panel;
+    TouchArea { }
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+        HorizontalLayout {
+            cross-axis-alignment: center; spacing: 8px;
+            UiText { text: Store.snapshot-picker-mode == 2 ? "Find a restore point" : "Choose backup location"; font-size: 19px; horizontal-stretch: 1; overflow: elide; }
+            IconButton { d: Icons.close; label: "Cancel folder selection"; clicked => { Actions.snapshot-picker-close(); } }
+        }
+        UiText { text: Store.snapshot-picker-mode == 2 ? "Open the folder containing your saved restore point." : "Browse your drives and choose an existing folder. Your organizing scope stays the same."; color: Theme.text-dim; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px; cross-axis-alignment: center;
+            TextButton { text: "Up"; icon: Icons.back; enabled: Store.snapshot-picker-path != "" && !Store.snapshot-picker-loading; clicked => { Actions.snapshot-picker-up(); } }
+            UiText { text: Store.snapshot-picker-path == "" ? "Local drives" : Store.snapshot-picker-path; horizontal-stretch: 1; overflow: elide; color: Theme.success; }
+            if Store.snapshot-picker-loading : Spinner { }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for row in Store.snapshot-picker-rows : Rectangle {
+                height: 48px; border-radius: 8px; background: folder-touch.has-hover ? Theme.card-hover : Theme.card;
+                folder-touch := TouchArea { mouse-cursor: MouseCursor.pointer; enabled: !Store.snapshot-picker-loading; clicked => { Actions.snapshot-picker-browse(row.detail); } }
+                HorizontalLayout {
+                    padding: 8px; spacing: 10px; cross-axis-alignment: center;
+                    Icon { d: Store.snapshot-picker-path == "" ? Icons.drive : Icons.folder; glyph: 18px; tint: row.status == 3 ? Theme.success : Theme.text-dim; }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                        UiText { text: row.title; overflow: elide; }
+                        UiText { text: row.status == 3 ? "Saved restore point" : row.detail; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+                    }
+                    TextButton { text: "Open"; enabled: !Store.snapshot-picker-loading; clicked => { Actions.snapshot-picker-browse(row.detail); } }
+                }
+            }
+        }
+        UiText { text: Store.snapshot-picker-status; color: Store.snapshot-picker-valid ? Theme.success : Theme.text-dim; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end; spacing: 8px;
+            TextButton { text: "Cancel"; clicked => { Actions.snapshot-picker-close(); } }
+            TextButton { text: "Select this folder"; positive: true; enabled: Store.snapshot-picker-valid && !Store.snapshot-picker-loading; clicked => { Actions.snapshot-picker-select(); } }
+        }
+    }
+}

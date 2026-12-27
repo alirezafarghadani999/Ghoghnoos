@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Store, Actions } from "../../store.slint";
 import { Theme } from "../../theme.slint";
 import { UiText, Field, IconButton, TextButton, Toggle } from "../common.slint";
+import { GuideHint } from "GuideHint.slint";
 import { Icons } from "../icons.slint";
 
 component SectionTitle inherits HorizontalLayout {
@@ -14,10 +15,14 @@ component SectionTitle inherits HorizontalLayout {
 
 // Sheet that slides over the workspace while a template is being edited.
 export component TemplateEditor inherits Rectangle {
+    property <bool> confirm-remove: false;
+    property <bool> editor-open: Store.editing;
+    changed editor-open => { root.confirm-remove = false; }
     in property <length> host-width;
     in property <length> host-height;
-    width: min(400px, root.host-width);
+    width: min(440px, root.host-width);
     height: root.host-height;
+    y: 0px;
     x: Store.editing ? root.host-width - self.width : root.host-width + 40px;
     animate x { duration: Store.reduce-motion ? 1ms : 380ms; easing: ease-in-out; }
     visible: self.x < root.host-width + 1px;
@@ -48,11 +53,13 @@ export component TemplateEditor inherits Rectangle {
                     overflow: elide;
                 }
             }
-            IconButton { d: Icons.close; clicked => { Actions.template-close(); } }
+            IconButton { d: Icons.close; label: "Close template editor"; clicked => { Actions.template-close(); } }
         }
 
+        if Store.guide-visible : GuideHint { heading: "TEMPLATE / BUILD A PLAN"; instruction: "Name folders, set matching rules, preview matches, then apply to the current scope."; }
         ScrollView {
             vertical-stretch: 1;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
             VerticalLayout {
                 width: root.width - 36px - 12px;
                 spacing: 10px;
@@ -76,26 +83,33 @@ export component TemplateEditor inherits Rectangle {
                 }
                 TextButton { text: "Add folder"; icon: Icons.plus; horizontal-stretch: 0; clicked => { Actions.add-folder(); } }
 
-                SectionTitle { text: "SORTING RULES"; hint: "extensions  →  folder"; }
-                for rule[i] in Store.edit-rules : HorizontalLayout {
-                    spacing: 6px;
-                    Field {
-                        horizontal-stretch: 3;
-                        text: rule.exts;
-                        autofocus: rule.fresh;
-                        placeholder: "jpg, png, webp";
-                        edited(t) => { Actions.edit-rule-exts(i, t); }
+                SectionTitle { text: "SORTING RULES"; hint: "all conditions must match · first rule wins"; }
+                for rule[i] in Store.edit-rules : VerticalLayout {
+                    spacing: 5px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Field { text: rule.exts; autofocus: rule.fresh; placeholder: "Extensions, optional"; edited(t) => { Actions.edit-rule-exts(i, t); } }
+                        Field { text: rule.folder; placeholder: "Destination folder"; edited(t) => { Actions.edit-rule-folder(i, t); } }
+                        IconButton { d: Icons.close; label: "Remove rule"; clicked => { Actions.remove-rule(i); } }
                     }
-                    UiText { text: "→"; color: Theme.text-faint; y: 0; width: 12px; horizontal-alignment: center; }
-                    Field {
-                        horizontal-stretch: 2;
-                        text: rule.folder;
-                        placeholder: "Folder";
-                        edited(t) => { Actions.edit-rule-folder(i, t); }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Field { text: rule.name-contains; placeholder: "Name contains, optional"; edited(t) => { Actions.edit-rule-condition(i, 0, t); } }
+                        Field { text: rule.min-mib; placeholder: "Min. MiB, optional"; edited(t) => { Actions.edit-rule-condition(i, 1, t); } }
                     }
-                    IconButton { d: Icons.close; y: 2px; clicked => { Actions.remove-rule(i); } }
+                    Rectangle { height: 1px; background: Theme.border; }
                 }
-                TextButton { text: "Add rule"; icon: Icons.plus; clicked => { Actions.add-rule(); } }
+                HorizontalLayout {
+                    spacing: 6px;
+                    TextButton { text: "Add rule"; icon: Icons.plus; clicked => { Actions.add-rule(); } }
+                    TextButton { text: "Preview matches"; icon: Icons.inspect; clicked => { Actions.template-preview(); } }
+                }
+                if Store.edit-preview != "" : UiText {
+                    text: Store.edit-preview;
+                    color: Theme.text-dim;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
 
                 SectionTitle { text: "OPTIONS"; }
                 HorizontalLayout {
@@ -118,9 +132,22 @@ export component TemplateEditor inherits Rectangle {
 
         HorizontalLayout {
             spacing: 8px;
-            TextButton { text: Store.edit-apply-label; icon: Icons.sparkle; primary: true; horizontal-stretch: 1; clicked => { Actions.template-apply(); } }
+            TextButton {
+                text: Store.edit-sort-files && Store.scan-state == 1 ? "Scanning…" : Store.edit-apply-label;
+                icon: Icons.template;
+                primary: true;
+                horizontal-stretch: 1;
+                enabled: Store.drives.length > 0 && !(Store.edit-sort-files && Store.scan-state == 1);
+                clicked => { Actions.template-apply(); }
+            }
             TextButton { text: Store.edit-builtin || Store.edit-is-new ? "Save as mine" : "Save"; clicked => { Actions.template-save(); } }
-            if !Store.edit-builtin && !Store.edit-is-new : IconButton { d: Icons.trash; y: 2px; clicked => { Actions.template-delete(); } }
+            if !Store.edit-builtin && !Store.edit-is-new : IconButton { d: Icons.trash; accent: Theme.danger; label: "Delete template"; clicked => { root.confirm-remove = !root.confirm-remove; } }
+        }
+        if root.confirm-remove : HorizontalLayout {
+            spacing: 6px;
+            UiText { text: "Remove saved template? Files stay unchanged."; wrap: word-wrap; horizontal-stretch: 1; }
+            TextButton { text: "Cancel"; clicked => { root.confirm-remove = false; } }
+            TextButton { text: "Remove"; danger: true; clicked => { root.confirm-remove = false; Actions.template-delete(); } }
         }
     }
 }

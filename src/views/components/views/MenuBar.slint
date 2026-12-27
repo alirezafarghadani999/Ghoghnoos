@@ -3,148 +3,81 @@ import { Theme } from "../../theme.slint";
 import { UiText, Icon } from "../common.slint";
 import { Icons } from "../icons.slint";
 
+component NavigationItem inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <int> view;
+    property <bool> current: Store.view-id == root.view;
+    property <bool> available: Store.active-tool == 0 && (!Store.scope-picking-folder || root.view == 0);
+    opacity: root.available ? 1 : 0.4;
+    width: 54px;
+    height: 48px;
+    border-radius: 12px;
+    border-width: key.has-focus ? 1px : 0px;
+    border-color: Theme.selected-border;
+    background: pointer.has-hover && !root.current ? Theme.card-hover : transparent;
+    animate background, border-color { duration: Store.reduce-motion ? 1ms : 160ms; }
+    transform-scale: Store.reduce-motion ? 1 : (pointer.pressed ? 0.94 : (pointer.has-hover ? 1.035 : 1));
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 210ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.available { Actions.select-view(root.view); } }
+
+    VerticalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: 4px;
+        Icon { d: root.glyph; glyph: 19px; tint: root.current ? Theme.success : (pointer.has-hover || key.has-focus ? Theme.text : Theme.text-dim); }
+        UiText { text: root.label; font-size: 10px; color: root.current ? Theme.success : Theme.text-dim; horizontal-alignment: center; }
+    }
+    pointer := TouchArea {
+        enabled: root.available;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { key.focus(); Actions.select-view(root.view); }
+    }
+    key := FocusScope {
+        width: 0px;
+        enabled: root.available;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                Actions.select-view(root.view);
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
 export component MenuBar inherits Rectangle {
-    background: #111111;
-    border-color: #3C3C3C;
+    background: Theme.panel;
+    border-color: Theme.border;
     border-width: 1px;
 
-    property <int> current: Store.view-id;
-
-    selection := Rectangle {
-        x: 8px;
+    Rectangle {
         width: 54px;
-        height: 54px;
-        y: root.current == 0 ? explore.y
-            : root.current == 1 ? folders.y
-            : root.current == 2 ? files.y
-            : root.current == 3 ? templates.y
-            : settings.y;
-        background: #202020;
+        height: 48px;
+        x: (parent.width - self.width) / 2;
+        y: Store.view-id == 1 ? folders.y : (Store.view-id == 2 ? files.y : (Store.view-id == 3 ? templates.y : (Store.view-id == 4 ? settings.y : (Store.view-id == 5 ? tools.y : explore.y))));
+        background: Theme.success-bg;
         border-radius: 12px;
-        border-color: #ADADAD;
         border-width: 1px;
-        animate y { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-in-out; }
+        border-color: #31503E;
+        animate y { duration: Store.reduce-motion ? 1ms : 310ms; easing: ease-in-out; }
     }
 
     VerticalLayout {
-        spacing: 7px;
-        padding-top: 15px;
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        spacing: 5px;
+        padding-top: 12px;
         padding-bottom: 14px;
         alignment: start;
         cross-axis-alignment: center;
-
-        explore := Rectangle {
-            width: 54px;
-            height: 54px;
-            VerticalLayout {
-                alignment: center;
-                cross-axis-alignment: center;
-                spacing: 3px;
-                Image {
-                    source: @image-url("../../../static/icons/Explore.svg");
-                    width: 21px;
-                    height: 21px;
-                    image-fit: contain;
-                    colorize: root.current == 0 ? #FFFFFF : (explore-hover.has-hover ? #D0D0D0 : #929292);
-                    animate colorize { duration: Store.reduce-motion ? 1ms : 180ms; }
-                }
-                UiText { text: "Explore"; font-size: 8px; color: root.current == 0 ? Theme.text : Theme.text-faint; horizontal-alignment: center; }
-            }
-            explore-hover := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { Actions.select-view(0); }
-            }
-        }
-
-        folders := Rectangle {
-            width: 54px;
-            height: 54px;
-            VerticalLayout {
-                alignment: center;
-                cross-axis-alignment: center;
-                spacing: 3px;
-                Image {
-                    source: @image-url("../../../static/icons/Folders.svg");
-                    width: 21px;
-                    height: 21px;
-                    image-fit: contain;
-                    colorize: root.current == 1 ? #FFFFFF : (folders-hover.has-hover ? #D0D0D0 : #929292);
-                    animate colorize { duration: Store.reduce-motion ? 1ms : 180ms; }
-                }
-                UiText { text: "Folders"; font-size: 8px; color: root.current == 1 ? Theme.text : Theme.text-faint; horizontal-alignment: center; }
-            }
-            folders-hover := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { Actions.select-view(1); }
-            }
-        }
-
-        files := Rectangle {
-            width: 54px;
-            height: 54px;
-            VerticalLayout {
-                alignment: center;
-                cross-axis-alignment: center;
-                spacing: 3px;
-                Image {
-                    source: @image-url("../../../static/icons/Files.svg");
-                    width: 21px;
-                    height: 21px;
-                    image-fit: contain;
-                    colorize: root.current == 2 ? #FFFFFF : (files-hover.has-hover ? #D0D0D0 : #929292);
-                    animate colorize { duration: Store.reduce-motion ? 1ms : 180ms; }
-                }
-                UiText { text: "Files"; font-size: 8px; color: root.current == 2 ? Theme.text : Theme.text-faint; horizontal-alignment: center; }
-            }
-            files-hover := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { Actions.select-view(2); }
-            }
-        }
-
-        templates := Rectangle {
-            width: 54px;
-            height: 54px;
-            VerticalLayout {
-                alignment: center;
-                cross-axis-alignment: center;
-                spacing: 3px;
-                Image {
-                    source: @image-url("../../../static/icons/Suggestions.svg");
-                    width: 21px;
-                    height: 21px;
-                    image-fit: contain;
-                    colorize: root.current == 3 ? #FFFFFF : (templates-hover.has-hover ? #D0D0D0 : #929292);
-                    animate colorize { duration: Store.reduce-motion ? 1ms : 180ms; }
-                }
-                UiText { text: "Templates"; font-size: 8px; color: root.current == 3 ? Theme.text : Theme.text-faint; horizontal-alignment: center; }
-            }
-            templates-hover := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { Actions.select-view(3); }
-            }
-        }
-
+        explore := NavigationItem { label: "Explore"; glyph: Icons.drive; view: 0; }
+        folders := NavigationItem { label: "Folders"; glyph: Icons.folder; view: 1; }
+        files := NavigationItem { label: "Files"; glyph: Icons.files; view: 2; }
+        templates := NavigationItem { label: "Templates"; glyph: Icons.template; view: 3; }
+        tools := NavigationItem { label: "Tools"; glyph: Icons.sliders; view: 5; }
         Rectangle { vertical-stretch: 1; }
-
-        settings := Rectangle {
-            width: 54px;
-            height: 54px;
-            VerticalLayout {
-                alignment: center;
-                cross-axis-alignment: center;
-                spacing: 3px;
-                Icon {
-                    d: Icons.settings;
-                    glyph: 20px;
-                    tint: root.current == 4 ? Theme.text : (settings-hover.has-hover ? #D0D0D0 : #929292);
-                }
-                UiText { text: "Settings"; font-size: 8px; color: root.current == 4 ? Theme.text : Theme.text-faint; horizontal-alignment: center; }
-            }
-            settings-hover := TouchArea {
-                mouse-cursor: MouseCursor.pointer;
-                clicked => { Actions.select-view(4); }
-            }
-        }
+        settings := NavigationItem { label: "Settings"; glyph: Icons.settings; view: 4; }
     }
 }

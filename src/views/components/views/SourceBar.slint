@@ -1,19 +1,19 @@
 import { Store, Actions } from "../../store.slint";
 import { Theme } from "../../theme.slint";
-import { Chip, UiText, Spinner } from "../common.slint";
+import { Icon, IconButton, UiText } from "../common.slint";
+import { Icons } from "../icons.slint";
 
-// Small strip on top of Folders / Files: pick which drive is being scanned.
 export component SourceBar inherits Rectangle {
-    height: 22px;
+    height: 28px;
+    vertical-stretch: 0;
     HorizontalLayout {
-        spacing: 6px;
-        alignment: start;
-        for d[i] in Store.drives : Chip {
-            label: d.title;
-            compact: true;
-            selected: Store.source-drive == i;
-            clicked => { Actions.set-source-drive(i); }
+        padding-left: 2px; padding-right: 2px; spacing: 6px; cross-axis-alignment: center;
+        Icon { d: Store.scope-kind == 1 ? Icons.folder : Icons.drive; glyph: 14px; tint: Theme.success; }
+        UiText { text: Store.scan-state == 0 ? "No active scan" : Store.scope-label; font-size: 11px; color: Theme.text-dim; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+        if Store.scan-source-drive >= 0 : IconButton {
+            d: Store.scan-state == 1 ? Icons.stop : Icons.refresh;
+            label: Store.scan-state == 1 ? "Stop scan" : "Rescan current scope";
+            clicked => { if Store.scan-state == 1 { Actions.stop-scan(); } else { Actions.rescan(); } }
         }
-        Rectangle { horizontal-stretch: 1; }
     }
 }

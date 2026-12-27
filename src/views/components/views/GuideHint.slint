@@ -1,0 +1,24 @@
+import { Store } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+export component GuideHint inherits Rectangle {
+    in property <string> heading: "NEXT STEP";
+    in property <string> instruction;
+    vertical-stretch: 0;
+    height: 60px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: #31503E;
+    background: #142019;
+    HorizontalLayout {
+        padding: 9px; spacing: 8px; cross-axis-alignment: center;
+        Icon { d: Icons.info; glyph: 15px; tint: Theme.success; }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+            UiText { text: root.heading; color: Theme.success; font-size: 9px; overflow: elide; }
+            UiText { text: root.instruction; color: Theme.text; font-size: 11px; wrap: word-wrap; }
+        }
+    }
+}

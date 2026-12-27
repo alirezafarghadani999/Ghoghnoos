@@ -8,6 +8,7 @@ export struct DriveStruct {
     ratio: float,
     planned-count: int,
     planned-text: string,
+    free-text: string,
 }
 
 // One struct for every list row on the left (explorer rows, folders, files)
@@ -16,6 +17,7 @@ export struct ItemStruct {
     id: int,
     name: string,
     path: string,
+    destination: string,
     parent: string,
     ext: string,
     category: string,
@@ -26,7 +28,10 @@ export struct ItemStruct {
     ratio: float,
     tag: string,
     staged: bool,
+    locked: bool,
     depth: int,
+    tree-expandable: bool,
+    tree-expanded: bool,
 }
 
 export struct ChipStruct {
@@ -69,6 +74,17 @@ export struct TFolderRow {
 
 export struct TRuleRow {
     exts: string,
+    name-contains: string,
+    min-mib: string,
     folder: string,
     fresh: bool,
+}
+
+export struct ToolRow {
+    id: int,
+    title: string,
+    detail: string,
+    note: string,
+    status: int,
+    ratio: float,
 }

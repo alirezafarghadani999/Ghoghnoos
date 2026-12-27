@@ -1,0 +1,70 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../store.slint";
+import { Theme } from "../theme.slint";
+import { UiText, TextButton, IconButton } from "common.slint";
+import { Icons } from "icons.slint";
+
+// A visible selection mode is discoverable without knowing keyboard shortcuts.
+export component SelectionMark inherits IconButton {
+    in property <bool> checked;
+    d: root.checked ? Icons.checked-box : Icons.empty-box;
+    accent: root.checked ? Theme.success : Theme.text-dim;
+    glyph: 16px;
+}
+
+export component SelectionBar inherits Rectangle {
+    in property <string> idle-label: "Select multiple items";
+    in property <bool> file-filters: false;
+    in property <bool> selection-available: true;
+    in property <int> kind: 0; // 0 Files, 1 Explorer, 2 board
+    property <bool> active: root.kind == 0 ? Store.files-select-mode : (root.kind == 1 ? Store.explore-select-mode : Store.board-select-mode);
+    property <int> count: root.kind == 0 ? Store.files-selected-count : (root.kind == 1 ? Store.explore-selected-count : Store.board-selected-count);
+    property <bool> moving: false;
+    changed active => { root.moving = false; }
+    changed count => { if root.count == 0 { root.moving = false; } }
+    height: !root.active ? 32px : (root.moving ? 200px : 76px);
+    vertical-stretch: 0;
+    border-radius: 8px;
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.success;
+    background: root.active ? Theme.success-bg : transparent;
+    VerticalLayout {
+        padding: root.active ? 5px : 0px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 4px;
+            cross-axis-alignment: center;
+            UiText {
+                text: root.active ? "Selected: " + root.count : root.idle-label;
+                font-size: 10px;
+                color: root.active ? Theme.success : Theme.text-dim;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                overflow: elide;
+            }
+            if root.active : TextButton { text: "All"; clicked => { Actions.selection-all(root.kind); } }
+            if root.active : TextButton { text: "Clear"; enabled: root.count > 0; clicked => { Actions.selection-clear(root.kind); } }
+            if !root.active && root.file-filters : TextButton { text: Store.filters-open ? "Done filters" : (Store.files-filters-active ? "Filters •" : "Filters"); icon: Icons.sliders; clicked => { Store.filters-open = !Store.filters-open; } }
+            TextButton { text: root.active ? "Done" : "Select"; icon: root.active ? Icons.check : Icons.empty-box; enabled: root.active || root.selection-available; clicked => { Actions.selection-mode(root.kind); } }
+        }
+        if root.active : HorizontalLayout {
+            spacing: 5px;
+            if root.kind != 2 : TextButton { text: "Add selected here"; positive: true; icon: Icons.plus; enabled: root.count > 0; horizontal-stretch: 1; clicked => { Actions.stage-selected(root.kind); } }
+            if root.kind == 2 : TextButton { text: "Remove from plan"; danger: true; enabled: root.count > 0; clicked => { Actions.board-remove-selected(); } }
+            if root.kind == 2 : TextButton { text: root.moving ? "Cancel move" : "Move to…"; icon: Icons.move; enabled: root.count > 0; clicked => { root.moving = !root.moving; } }
+        }
+        if root.active && root.kind == 2 && root.moving : VerticalLayout {
+            spacing: 3px;
+            TextButton { text: "Move to board root"; icon: Icons.drive; clicked => { root.moving = false; Actions.board-move-selected(0); } }
+            ListView {
+                vertical-stretch: 1;
+                for folder in Store.ws-nav-folders : HorizontalLayout {
+                    height: 30px;
+                    spacing: 5px;
+                    Rectangle { width: min(folder.depth, 6) * 10px; }
+                    TextButton { text: folder.name; icon: Icons.folder; clicked => { root.moving = false; Actions.board-move-selected(folder.id); } }
+                }
+            }
+        }
+    }
+}

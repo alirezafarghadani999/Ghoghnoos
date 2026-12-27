@@ -55,12 +55,10 @@ pub fn FilesViewController(ui: &Dashboard, st: &Shared) {
     }
     {
         let (weak, st) = (ui.as_weak(), st.clone());
-        a.on_files_sort(move || {
+        a.on_files_sort(move |order| {
             let Some(ui) = weak.upgrade() else { return };
-            {
-                let mut s = st.borrow_mut();
-                s.ff.sort = (s.ff.sort + 1) % 4;
-            }
+            if !(0..=3).contains(&order) { return; }
+            st.borrow_mut().ff.sort = order as u8;
             refresh(&ui, &st);
         });
     }
@@ -68,7 +66,25 @@ pub fn FilesViewController(ui: &Dashboard, st: &Shared) {
         let (weak, st) = (ui.as_weak(), st.clone());
         a.on_files_query(move |q| {
             let Some(ui) = weak.upgrade() else { return };
-            st.borrow_mut().ff.query = q.to_lowercase();
+            let mut s = st.borrow_mut();
+            let query = q.to_lowercase();
+            if s.ff.query != query {
+                s.ff.query = query;
+                s.files_search_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(160));
+            }
+        });
+    }
+    {
+        let (weak, st) = (ui.as_weak(), st.clone());
+        a.on_files_clear_filters(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut s = st.borrow_mut();
+                s.ff.category = None;
+                s.ff.ext = None;
+                s.ff.smart.clear();
+                s.ff.query.clear();
+            }
             refresh(&ui, &st);
         });
     }
@@ -92,24 +108,8 @@ fn smart_ok(smart: &str, f: &crate::models::file::File, now: u64) -> bool {
     }
 }
 
-pub fn filter_label(st: &crate::controllers::lib::AppState::AppState) -> String {
-    if !st.ff.query.is_empty() {
-        return "Search results".into();
-    }
-    if let Some(e) = &st.ff.ext {
-        return if e.is_empty() { "No extension".into() } else { e.to_uppercase() };
-    }
-    match st.ff.smart.as_str() {
-        "dup" => return "Possible duplicates".into(),
-        "large" => return "Large files".into(),
-        "old" => return "Old files".into(),
-        "new" => return "Recent files".into(),
-        _ => {}
-    }
-    st.ff.category.map(|c| c.label().to_string()).unwrap_or_else(|| "All files".into())
-}
-
 pub fn refresh(ui: &Dashboard, st: &Shared) {
+    st.borrow_mut().files_search_due = None;
     let store = ui.global::<Store>();
     let now = now_secs();
     {
@@ -127,6 +127,7 @@ pub fn refresh(ui: &Dashboard, st: &Shared) {
             if f.modified > 0 && now.saturating_sub(f.modified) > YEAR { n_old += 1; }
             if f.modified > 0 && now.saturating_sub(f.modified) < WEEK { n_new += 1; }
 
+            if !s.source_in_scope(&f.path, false) { continue; }
             if s.ff.category.map_or(false, |c| f.category != c) { continue; }
             if let Some(e) = &s.ff.ext { if &f.extension != e { continue; } }
             if !s.ff.smart.is_empty() && !smart_ok(&s.ff.smart, f, now) { continue; }
@@ -140,7 +141,7 @@ pub fn refresh(ui: &Dashboard, st: &Shared) {
                 let m = files[*i as usize].modified;
                 if m == 0 { u64::MAX } else { m }
             }),
-            _ => idx.sort_by_key(|i| files[*i as usize].name.to_lowercase()),
+            _ => idx.sort_by_cached_key(|i| files[*i as usize].name.to_lowercase()),
         }
         let shown_size: u64 = idx.iter().map(|i| files[*i as usize].size).sum();
         let total = files.len();
@@ -201,17 +202,16 @@ pub fn refresh(ui: &Dashboard, st: &Shared) {
         };
         store.set_smart_chips(ModelRc::new(VecModel::from(smart_chips)));
 
+        let mut active = Vec::new();
+        if let Some(category) = s.ff.category { active.push(category.label().to_string()); }
+        if let Some(ext) = &s.ff.ext { active.push(if ext.is_empty() { "No extension".into() } else { format!(".{ext}") }); }
+        if let Some((_, label, _)) = smart.iter().find(|(key, _, _)| *key == s.ff.smart) { active.push((*label).into()); }
+        store.set_files_filters_active(!active.is_empty() || !s.ff.query.is_empty());
+        store.set_files_active_filters(active.join(" · ").into());
+        store.set_files_sort_order(s.ff.sort.into());
         store.set_files_sort_label(["Biggest", "Newest", "Oldest", "A–Z"][s.ff.sort as usize].into());
         store.set_files_summary(
             format!("{} files · {}", format_count(idx.len() as u64), format_size(shown_size)).into(),
-        );
-        store.set_stage_label(
-            if idx.is_empty() {
-                String::new()
-            } else {
-                format!("Spread {} onto the table → \"{}\"", format_count(idx.len() as u64), filter_label(s))
-            }
-            .into(),
         );
         s.files_idx = Rc::new(idx);
     }
@@ -219,9 +219,9 @@ pub fn refresh(ui: &Dashboard, st: &Shared) {
 }
 
 pub fn bind(ui: &Dashboard, st: &Shared) {
-    let (files, idx, staged, hide_staged, label) = {
+    let (files, idx, staged, hide_staged, unavailable) = {
         let s = st.borrow();
-        (s.scan.files.clone(), s.files_idx.clone(), s.staged.clone(), s.hide_staged, filter_label(&s))
+        (s.scan.files.clone(), s.files_idx.clone(), s.staged.clone(), s.hide_staged, s.unavailable_sources.clone())
     };
     let now = now_secs();
     let (visible_idx, visible_size) = {
@@ -231,7 +231,7 @@ pub fn bind(ui: &Dashboard, st: &Shared) {
         let mut bytes = 0u64;
         for id in idx.iter().copied() {
             let Some(file) = files_guard.get(id as usize) else { continue };
-            if hide_staged && staged_guard.contains(&file.path) {
+            if unavailable.contains(&file.path) || (hide_staged && file.path.ancestors().any(|p| staged_guard.contains_key(p))) {
                 continue;
             }
             visible.push(id);
@@ -243,22 +243,29 @@ pub fn bind(ui: &Dashboard, st: &Shared) {
     let n = visible_idx.len();
     ui.global::<Store>().set_files_summary(
         if hidden_count > 0 {
-            format!("{} visible · {} arranged hidden · {}", format_count(n as u64), format_count(hidden_count as u64), format_size(visible_size)).into()
+            format!("{} visible · {} hidden · {}", format_count(n as u64), format_count(hidden_count as u64), format_size(visible_size)).into()
         } else {
             format!("{} files · {}", format_count(n as u64), format_size(visible_size)).into()
         },
     );
-    let stage_label = if n == 0 {
-        String::new()
-    } else {
-        format!("Spread {} onto the table → \"{}\"", format_count(n as u64), label)
-    };
-    ui.global::<Store>().set_stage_label(stage_label.into());
+    {
+        let files = files.borrow();
+        let staged = staged.borrow();
+        let rows: Vec<i32> = visible_idx.iter().map(|&id| {
+            let f = &files[id as usize];
+            if !f.path.ancestors().any(|p| staged.contains_key(p)) { id as i32 } else { -1 }
+        }).collect();
+        let count = rows.iter().filter(|id| **id >= 0).count();
+        ui.global::<Store>().set_stage_label(if count == 0 { "".into() } else { format!("Add all {} here", format_count(count as u64)).into() });
+        let mut s = st.borrow_mut();
+        s.selections[0].sync(rows);
+        s.selections[0].publish(ui, 0);
+    }
     let model = lazy(n, move |row| {
         let Ok(files) = files.try_borrow() else { return Default::default() };
         let id = visible_idx[row] as usize;
         let Some(f) = files.get(id) else { return Default::default() };
-        let is_staged = staged.try_borrow().map(|s| s.contains(&f.path)).unwrap_or(false);
+        let is_staged = staged.try_borrow().map(|s| f.path.ancestors().any(|p| s.contains_key(p))).unwrap_or(false);
         file_item(f, id, is_staged, now)
     });
     ui.global::<Store>().set_files(model);

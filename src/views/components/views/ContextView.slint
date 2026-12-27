@@ -1,30 +1,69 @@
+import { Theme } from "../../theme.slint";
+import { UiText, TextButton, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
 import { Store } from "../../store.slint";
+import { GuideHint } from "GuideHint.slint";
 import { ViewSlot } from "ViewSlot.slint";
 import { ExploreView } from "ExploreView.slint";
 import { FoldersView } from "FoldersView.slint";
 import { FilesView } from "FilesView.slint";
 import { TemplatesView } from "TemplatesView.slint";
 import { SettingsView } from "SettingsView.slint";
-import { WorkspaceQuickAccess } from "WorkspaceQuickAccess.slint";
+import { ToolsView } from "ToolsView.slint";
 
-// The left panel combines the current tool with live shortcuts to workspace folders.
+// Source and tool panel. Planned destination folders remain on the right.
 export component ContextView inherits Rectangle {
-    background: #111111;
-    border-color: #3C3C3C;
+    in property <bool> guide-highlight: false;
+    in property <bool> board-hidden: false;
+    callback reveal-board();
+    property <bool> tips-open: false;
+    background: Theme.panel;
+    border-color: root.guide-highlight ? Theme.success : Theme.border;
+    animate border-color { duration: Store.reduce-motion ? 1ms : 180ms; }
     border-width: 1px;
     clip: true;
 
     VerticalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
         spacing: 0px;
         Rectangle {
-            vertical-stretch: 1;
-            clip: true;
-            ExploreView { active: Store.view-id == 0; }
-            ViewSlot { active: Store.view-id == 1; FoldersView { } }
-            ViewSlot { active: Store.view-id == 2; FilesView { } }
-            ViewSlot { active: Store.view-id == 3; TemplatesView { } }
-            ViewSlot { active: Store.view-id == 4; SettingsView { } }
+            height: 46px; vertical-stretch: 0;
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 10px; spacing: 8px;
+                cross-axis-alignment: center;
+                UiText { text: Store.view-id == 0 ? "Explore" : (Store.view-id == 1 ? "Folders" : (Store.view-id == 2 ? "Files" : (Store.view-id == 3 ? "Templates" : (Store.view-id == 4 ? "Preferences" : "Tools")))); font-size: 17px; color: root.guide-highlight ? Theme.success : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+                TextButton { text: root.tips-open ? "Hide tips" : "Tips"; icon: Icons.info; clicked => { root.tips-open = !root.tips-open; } }
+            }
+            Rectangle { x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; background: Theme.divider; }
         }
-        WorkspaceQuickAccess { }
+        if root.board-hidden && Store.view-id <= 2 : Rectangle {
+            height: 38px; vertical-stretch: 0; background: Store.ws-execution-locked ? Theme.danger-bg : Theme.success-bg;
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 10px; spacing: 8px; cross-axis-alignment: center;
+                Icon { d: Store.ws-execution-locked ? Icons.lock : Icons.folder; glyph: 14px; tint: Store.ws-execution-locked ? Theme.danger : Theme.success; }
+                UiText { text: (Store.ws-execution-locked ? "Destination unavailable: " : "Adding to: ") + Store.ws-destination-path; font-size: 11px; color: Store.ws-execution-locked ? Theme.danger : Theme.success; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+                TextButton { text: "Board · " + Store.ws-total-items; clicked => { root.reveal-board(); } }
+            }
+        }
+        if root.tips-open : Rectangle {
+            height: root.width < 380px ? 94px : 72px; vertical-stretch: 0;
+            GuideHint {
+                x: 10px; y: 5px; width: parent.width - 20px; height: parent.height - 10px;
+                heading: Store.view-id == 0 ? "EXPLORE / 01" : (Store.view-id == 1 ? "FOLDERS / 02" : (Store.view-id == 2 ? "FILES / 03" : (Store.view-id == 3 ? "TEMPLATES / 04" : (Store.view-id == 4 ? "SETTINGS / 06" : "TOOLS / 05"))));
+                instruction: Store.view-id == 0 ? (Store.scope-picking-folder ? "Open a folder, then choose its scan depth." : "Browse a location. Organize opens scan and destination options. + adds items.") : (Store.view-id == 1 ? "Arrow expands. Name browses. + adds the whole folder. Sort & levels opens options." : (Store.view-id == 2 ? "Search, open Filters or Select a batch. Eye previews; + adds." : (Store.view-id == 3 ? "Pick a template, preview its rules, then apply to this board." : (Store.view-id == 4 ? "Adjust display, motion and sorting. Changes save automatically." : "Pick a tool to inspect files, manage projects or check a transfer."))));
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0px;
+            clip: true;
+            ExploreView { width: parent.width; height: parent.height; active: Store.view-id == 0; }
+            ViewSlot { width: parent.width; height: parent.height; active: Store.view-id == 1; FoldersView { } }
+            ViewSlot { width: parent.width; height: parent.height; active: Store.view-id == 2; FilesView { } }
+            ViewSlot { width: parent.width; height: parent.height; active: Store.view-id == 3; TemplatesView { } }
+            ViewSlot { width: parent.width; height: parent.height; active: Store.view-id == 4; SettingsView { } }
+            ViewSlot { width: parent.width; height: parent.height; active: Store.view-id == 5; ToolsView { } }
+        }
+
     }
 }

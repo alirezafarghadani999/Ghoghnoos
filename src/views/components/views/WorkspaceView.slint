@@ -1,11 +1,14 @@
-import { ListView } from "std-widgets.slint";
+import { ExperienceView } from "ExperienceView.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Store, Actions } from "../../store.slint";
 import { Theme } from "../../theme.slint";
 import { DriveStruct, WFolderStruct, ItemStruct } from "../../structs.slint";
 import { DiskUsageIcon } from "../diskUsageIcon.slint";
-import { UiText, Icon, IconButton, TextButton, Field, Appear } from "../common.slint";
+import { UiText, Icon, IconButton, TextButton, Field, Appear, SearchBox, Chip } from "../common.slint";
 import { Icons } from "../icons.slint";
 import { TemplateEditor } from "TemplateEditor.slint";
+import { ToolsPanel } from "ToolsPanel.slint";
+import { SelectionBar, SelectionMark } from "../SelectionBar.slint";
 
 // ---------- drive pill (target drive selector) ----------
 component DrivePill inherits Rectangle {
@@ -13,37 +16,48 @@ component DrivePill inherits Rectangle {
     in property <bool> selected;
     callback clicked();
 
-    width: 124px;
+    in property <length> card-width: 124px;
+    width: root.card-width;
     height: 54px;
+    clip: true;
     border-radius: 11px;
     border-width: 1px;
-    border-color: !root.selected && ta.has-hover ? Theme.border-strong : (root.selected ? transparent : Theme.border);
-    animate border-color { duration: Store.reduce-motion ? 1ms : 200ms; }
+    border-color: root.selected || key.has-focus ? Theme.success : (ta.has-hover ? Theme.border-strong : Theme.border);
+    background: root.selected ? Theme.success-bg : (ta.has-hover ? Theme.card-hover : Theme.card);
+    accessible-role: button;
+    accessible-label: "Destination " + root.drive.title;
+    accessible-action-default => { root.clicked(); }
+    animate background, border-color { duration: Store.reduce-motion ? 1ms : 200ms; }
 
     ta := TouchArea {
         mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
+        clicked => { key.focus(); root.clicked(); }
+    }
+    key := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return { root.clicked(); return accept; }
+            return reject;
+        }
     }
 
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 8px;
         spacing: 9px;
+        cross-axis-alignment: center;
         DiskUsageIcon {
             size: 26px;
             progress: root.drive.ratio;
-            y: (parent.height - self.height) / 2;
         }
         VerticalLayout {
+            min-width: 0px;
+            horizontal-stretch: 1;
             alignment: center;
-            spacing: 2px;
-            UiText { text: root.drive.title; font-size: 14px; color: root.selected ? Theme.text : #D0D0D0; }
-            UiText {
-                text: root.drive.planned-text;
-                font-size: 9px;
-                color: root.drive.planned-count > 0 ? Theme.text : Theme.text-faint;
-                overflow: elide;
-            }
+            spacing: 1px;
+            UiText { text: root.drive.title; font-size: 14px; color: root.selected ? Theme.text : #D0D0D0; overflow: elide; }
+            UiText { text: root.drive.free-text; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+            if root.drive.planned-count > 0 : UiText { text: root.drive.planned-count + " planned"; font-size: 10px; color: Theme.success; overflow: elide; }
         }
     }
 }
@@ -55,9 +69,10 @@ component Crumb inherits Rectangle {
     in property <bool> last;
     callback clicked();
 
-    height: 26px;
-    min-width: lay.min-width;
-    preferred-width: lay.preferred-width;
+    height: 30px;
+    min-width: min(lay.preferred-width, 64px);
+    preferred-width: min(lay.preferred-width, 180px);
+    max-width: 180px;
     border-radius: 7px;
     border-width: 1px;
     border-color: da.has-drag ? Theme.selected-border : transparent;
@@ -82,6 +97,8 @@ component Crumb inherits Rectangle {
         padding-right: 9px;
         UiText {
             text: root.name;
+            overflow: elide;
+            min-width: 0px;
             font-size: root.last ? 14px : 12px;
             color: root.last ? Theme.text : Theme.text-dim;
         }
@@ -92,20 +109,13 @@ component Crumb inherits Rectangle {
 component FolderTile inherits Rectangle {
     in property <WFolderStruct> folder;
     property <bool> renaming: false;
-    property <bool> shown: false;
     callback open();
 
     width: 164px;
-    height: 80px;
-    opacity: root.shown ? 1 : 0;
-    transform-scale: Store.reduce-motion ? 1 : (da.has-drag ? 1.055 : (ta.has-hover ? 1.025 : (root.shown ? 1 : 0.92)));
-    animate opacity { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-out; }
-    animate transform-scale { duration: Store.reduce-motion ? 1ms : 240ms; easing: ease-out; }
-    Timer {
-        running: !root.shown;
-        interval: Store.reduce-motion ? 1ms : 55ms + ( Math.mod( root.folder.id , 6 ) ) * 28ms;
-        triggered => { root.shown = true; }
-    }
+    height: 88px;
+
+    transform-scale: Store.reduce-motion ? 1 : (da.has-drag ? 1.015 : 1);
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 210ms; easing: ease-out; }
 
     DragArea {
         allow-move: true;
@@ -135,7 +145,7 @@ component FolderTile inherits Rectangle {
             }
 
             VerticalLayout {
-                padding: 12px;
+                padding: 10px;
                 spacing: 3px;
                 HorizontalLayout {
                     spacing: 8px;
@@ -151,15 +161,14 @@ component FolderTile inherits Rectangle {
                             height: 11px;
                         }
                     }
-                    Rectangle { horizontal-stretch: 1; }
                     UiText {
                         text: root.folder.size-text;
                         font-size: 10px;
                         color: Theme.text-dim;
-                        horizontal-alignment: right;
-                        opacity: (ta.has-hover || ren.hovered || del.hovered) ? 0 : 1;
-                        animate opacity { duration: Store.reduce-motion ? 1ms : 120ms; }
+                        overflow: elide;
+                        horizontal-stretch: 1;
                     }
+                    Rectangle { width: 50px; }
                 }
                 Rectangle { vertical-stretch: 1; }
                 if !root.renaming : Text {
@@ -202,132 +211,298 @@ component FolderTile inherits Rectangle {
 
             // hover actions
             HorizontalLayout {
-                x: parent.width - self.preferred-width - 8px;
+                x: parent.width - 58px;
+                width: 50px;
                 y: 8px;
-                height: 22px;
+                height: 24px;
                 spacing: 2px;
-                opacity: (ta.has-hover || ren.hovered || del.hovered) && !root.renaming ? 1 : 0;
+                opacity: (Store.show-row-actions || ta.has-hover || ren.hovered || del.hovered) && !root.renaming ? 1 : 0;
                 visible: self.opacity > 0.01;
                 animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
-                ren := IconButton { d: Icons.pencil; clicked => { root.renaming = true; } }
-                del := IconButton { d: Icons.trash; clicked => { Actions.ws-delete-folder(root.folder.id); } }
+                ren := IconButton { d: Icons.pencil; label: "Rename " + root.folder.name; clicked => { root.renaming = true; } }
+                del := IconButton { d: Icons.close; accent: Theme.danger; label: "Remove " + root.folder.name + " from the plan"; clicked => { Actions.ws-delete-folder(root.folder.id); } }
             }
         }
     }
 }
 
-// ---------- staged item row ----------
 component ItemRow inherits Appear {
     in property <ItemStruct> item;
-    height: Store.compact-mode ? 27px : 34px;
+    property <bool> selecting: Store.board-select-mode;
+    property <bool> checked: root.index >= 0 && root.index < Store.board-selection.length ? Store.board-selection[root.index] : false;
+    property <bool> selected: root.selecting ? root.checked : Store.ws-selected == root.item.id;
+    height: Store.ws-reviewing ? 50px : (Store.compact-mode ? 32px : 40px);
+    accessible-role: button;
+    accessible-label: root.item.name + ". Select for details";
+    accessible-action-default => { if root.selecting { Actions.selection-toggle(2, root.index); } else { Actions.ws-select-item(root.item.id); } }
 
     DragArea {
-        allow-move: true;
+        allow-move: !root.selecting;
         data: Actions.make-drag("W|" + root.item.id);
         drag-image: root.item.is-dir ? @image-url("../../../static/icons/directoryIcon.svg") : @image-url("../../../static/icons/fileIcon.svg");
 
         Rectangle {
             border-radius: 7px;
-            background: ts.has-hover ? Theme.card-hover : transparent;
-            animate background { duration: Store.reduce-motion ? 1ms : 170ms; }
+            border-width: root.selected || row-key.has-focus ? 1px : 0px;
+            border-color: root.selected ? Theme.success : Theme.selected-border;
+            background: root.selected ? Theme.success-bg : (ts.has-hover || quick.hovered || rm.hovered ? Theme.card-hover : (mod(root.index, 2) == 1 ? #FFFFFF03 : transparent));
+            animate background, border-color { duration: Store.reduce-motion ? 1ms : 165ms; easing: ease-out; }
         }
-        ts := TouchArea { }
+        ts := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => { row-key.focus(); if root.selecting { Actions.selection-toggle(2, root.index); } else { Actions.ws-select-item(root.item.id); } }
+        }
+        row-key := FocusScope {
+            width: 0px;
+            key-pressed(event) => {
+                if root.selecting && (event.text == Key.Return || event.text == Key.Space) { Actions.selection-toggle(2, root.index); return accept; }
+                if event.text == Key.Return { Actions.ws-select-item(root.item.id); return accept; }
+                if event.text == Key.Space {
+                    if root.item.is-dir {
+                        if !Store.ws-opening-folder && !root.item.locked { Actions.ws-open-item(root.item.id); }
+                    } else { Actions.preview-file(root.item.path); }
+                    return accept;
+                }
+                return reject;
+            }
+        }
 
         HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 8px;
-            spacing: 10px;
+            padding-left: root.selecting ? 36px : 10px;
+            padding-right: root.selecting ? 36px : 68px;
+            spacing: 8px;
             cross-axis-alignment: center;
-            Image {
-                source: root.item.is-dir ? @image-url("../../../static/icons/directoryIcon.svg") : @image-url("../../../static/icons/fileIcon.svg");
-                colorize: root.item.is-dir ? #C9C9C9 : #8A8A8A;
-            }
-            Text {
-                text: root.item.name;
-                color: #FFFFFF;
-                font-size: 12px;
-                overflow: elide;
-                vertical-alignment: center;
+            Icon { d: root.item.is-dir ? Icons.folder : Icons.file; glyph: 15px; tint: root.selected ? Theme.success : Theme.text-dim; }
+            VerticalLayout {
                 horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: center;
+                spacing: 2px;
+                UiText { text: root.item.name; font-size: 12px; overflow: elide; }
+                if Store.ws-reviewing : UiText {
+                    text: "To  " + root.item.destination;
+                    font-size: 10px;
+                    color: Theme.text-dim;
+                    overflow: elide;
+                }
             }
-            if root.item.tag == "clash" : Rectangle {
-                width: 52px;
-                height: 16px;
-                border-radius: 8px;
-                border-width: 1px;
-                border-color: Theme.selected-border;
-                UiText { text: "name clash"; font-size: 8px; horizontal-alignment: center; }
+            if root.item.tag == "in-place" && !root.item.locked : UiText { text: "Already here"; font-size: 10px; color: Theme.success; }
+            if root.item.tag == "clash" || root.item.locked : TextButton {
+                height: 24px;
+                text: root.item.locked ? "Locked" : "Conflict";
+                danger: true;
+                clicked => { Actions.ws-select-item(root.item.id); }
             }
             if Store.show-file-details : UiText {
-                text: root.item.is-dir ? "moves whole · " + root.item.size-text : root.item.size-text;
-                font-size: 10px;
-                color: Theme.text-faint;
-                opacity: (ts.has-hover || rm.hovered) ? 0 : 1;
-                animate opacity { duration: Store.reduce-motion ? 1ms : 130ms; }
+                text: root.item.size-text;
+                font-size: 11px;
+                color: Theme.text-dim;
+                width: 80px;
+                horizontal-alignment: right;
+                overflow: elide;
             }
         }
 
+        if root.selecting : SelectionMark {
+            x: 4px;
+            y: (parent.height - self.height) / 2;
+            checked: root.checked;
+            label: "Select " + root.item.name;
+            clicked => { Actions.selection-toggle(2, root.index); }
+        }
+        quick := IconButton {
+            x: parent.width - (root.selecting ? 32px : 62px);
+            y: (parent.height - self.height) / 2;
+            d: root.item.is-dir ? Icons.chevron : Icons.inspect;
+            accent: Theme.success;
+            enabled: !root.item.is-dir || (!Store.ws-opening-folder && !root.item.locked);
+            label: root.item.is-dir ? "Open folder contents" : "Preview file";
+            clicked => { if root.item.is-dir { Actions.ws-open-item(root.item.id); } else { Actions.preview-file(root.item.path); } }
+        }
         rm := IconButton {
-            x: parent.width - self.width - 8px;
+            x: parent.width - 32px;
             y: (parent.height - self.height) / 2;
             d: Icons.close;
-            opacity: (ts.has-hover || rm.hovered) ? 1 : 0;
-            visible: self.opacity > 0.01;
-            animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
+            label: "Remove " + root.item.name + " from the plan";
+            accent: Theme.danger;
+            visible: !root.selecting && (Store.show-row-actions || ts.has-hover || quick.hovered || rm.hovered || root.selected || row-key.has-focus);
             clicked => { Actions.ws-unstage(root.item.id); }
+        }
+    }
+}
+
+component ItemInspector inherits Rectangle {
+    property <int> mode: 0;
+    property <int> selected-id: Store.ws-selected;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.card;
+    height: root.mode == 2 ? 176px : ((root.mode == 0 && Store.ws-selected-issue != "") ? 118px : 98px);
+    vertical-stretch: 0;
+
+    changed selected-id => { root.mode = 0; }
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 5px;
+            UiText { text: Store.ws-selected-name; font-size: 13px; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            if root.mode == 0 : TextButton { text: "Rename"; icon: Icons.pencil; clicked => { root.mode = 1; } }
+            if root.mode == 0 : TextButton { text: "Move to…"; icon: Icons.move; clicked => { root.mode = 2; } }
+            if root.mode != 0 : TextButton { text: "Cancel"; clicked => { root.mode = 0; } }
+            IconButton { d: Icons.close; label: "Close item details"; clicked => { Actions.ws-select-item(-1); } }
+        }
+        if root.mode == 0 : VerticalLayout {
+            spacing: 2px;
+            UiText { text: "FROM  " + Store.ws-selected-path; color: Theme.text-dim; font-size: 11px; overflow: elide; }
+            UiText { text: "TO  " + Store.ws-selected-destination; color: Theme.success; font-size: 11px; overflow: elide; }
+            if Store.ws-selected-issue != "" : HorizontalLayout {
+                spacing: 5px;
+                Icon { d: Icons.alert; glyph: 12px; tint: Theme.danger; }
+                UiText { text: Store.ws-selected-issue; color: Theme.danger; font-size: 11px; overflow: elide; horizontal-stretch: 1; }
+            }
+        }
+        if root.mode == 1 : HorizontalLayout {
+            spacing: 6px;
+            rename := Field {
+                text: Store.ws-selected-name;
+                autofocus: true;
+                horizontal-stretch: 1;
+                accepted(t) => { Actions.ws-rename-item(Store.ws-selected, t); }
+                canceled => { root.mode = 0; }
+            }
+            TextButton { text: "Rename"; clicked => { Actions.ws-rename-item(Store.ws-selected, rename.value); } }
+        }
+        if root.mode == 2 : VerticalLayout {
+            spacing: 5px;
+            TextButton { text: "Move to board root"; icon: Icons.drive; clicked => { Actions.ws-move-item(Store.ws-selected, 0); } }
+            ListView {
+                vertical-stretch: 1;
+                for folder in Store.ws-nav-folders : HorizontalLayout {
+                    height: 32px;
+                    spacing: 6px;
+                    Rectangle { width: min(folder.depth, 6) * 12px; }
+                    TextButton { text: folder.name; icon: Icons.folder; clicked => { Actions.ws-move-item(Store.ws-selected, folder.id); } }
+                }
+            }
         }
     }
 }
 
 // ---------- the workspace itself ----------
 export component WorkspaceView inherits Rectangle {
+    in property <bool> guide-target: false;
+    callback choose-scope();
     clip: true;
 
     property <bool> creating: false;
-    property <bool> confirm-clear: false;
-    property <length> pill-w: 132px;
+    property <bool> studio-open: false;
+    property <int> studio-mode: 0;
+    property <int> active-tool: Store.active-tool;
+    changed active-tool => { if root.active-tool > 0 { root.studio-open = false; } }
+    property <int> add-pulse: Store.ws-add-pulse;
+    property <bool> placed: false;
+    changed add-pulse => {
+        if root.studio-open { root.studio-open = false; }
+        if !Store.reduce-motion { root.placed = true; placement-timer.restart(); }
+    }
+    placement-timer := Timer {
+        interval: 230ms;
+        triggered => { self.stop(); root.placed = false; }
+    }
+    property <int> clear-target: -1;
+    property <bool> confirm-clear: root.clear-target >= 0 && root.clear-target == Store.target-drive;
+    property <bool> sort-open: false;
+    property <bool> reviewing: Store.ws-reviewing;
+    changed reviewing => { root.creating = false; root.sort-open = false; }
+    property <int> active-drive: Store.target-drive;
+    changed active-drive => { root.clear-target = -1; root.creating = false; root.query = ""; board-search.clear-silent(); }
+    property <int> active-folder: Store.ws-current;
+    changed active-folder => { root.clear-target = -1; root.creating = false; root.query = ""; board-search.clear-silent(); }
+    property <int> scope-revision: Store.scope-revision;
+    changed scope-revision => { root.clear-target = -1; root.creating = false; root.sort-open = false; root.studio-open = false; root.query = ""; board-search.clear-silent(); }
+    property <bool> narrow: root.width < 740px;
+    property <length> inset: root.narrow || Store.compact-mode ? 14px : 22px;
+    property <length> pill-w: clamp((root.width - 2 * root.inset - 8px * max(0, Store.drives.length - 1)) / max(1, Store.drives.length), 108px, 148px);
+    property <bool> has-plan: Store.ws-total-items > 0 || Store.ws-nav-folders.length > 0;
+    property <string> query: "";
 
     Timer {
         running: root.confirm-clear;
-        interval: 2600ms;
-        triggered => { root.confirm-clear = false; }
+        interval: 8000ms;
+        triggered => { root.clear-target = -1; }
     }
 
-    VerticalLayout {
-        padding-left: Store.compact-mode ? 16px : 22px;
-        padding-right: Store.compact-mode ? 16px : 22px;
-        padding-top: Store.compact-mode ? 12px : 18px;
-        padding-bottom: 12px;
-        spacing: Store.compact-mode ? 10px : 14px;
+    Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        visible: !Store.scope-picking-folder;
+        VerticalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-top: root.narrow ? 12px : 16px;
+        padding-bottom: 10px;
+        spacing: root.narrow || Store.compact-mode ? 8px : 11px;
 
         // 1 · target drive
         VerticalLayout {
-            spacing: 8px;
+            spacing: 6px;
             vertical-stretch: 0;
             HorizontalLayout {
-                UiText { text: "DESTINATION DRIVE"; font-size: 9px; color: Theme.text-faint; horizontal-stretch: 1; }
-                UiText { text: "Choose where your plan will go"; font-size: 9px; color: Theme.text-faint; }
-            }
-            Rectangle {
-                height: 56px;
-                Flickable {
-                    content-width: max(Store.drives.length * root.pill-w, self.width);
-                    interactive: Store.drives.length * root.pill-w > self.width;
-                    selection := Rectangle {
-                        x: Store.target-drive * root.pill-w;
-                        y: 0;
-                        width: 124px;
-                        height: 54px;
-                        border-radius: 11px;
-                        border-width: 1px;
-                        border-color: Theme.selected-border;
-                        background: Theme.selected;
-                        animate x { duration: Store.reduce-motion ? 1ms : 320ms; easing: ease-in-out; }
+                height: 38px;
+                spacing: 6px;
+                cross-axis-alignment: center;
+                VerticalLayout {
+                    horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                    UiText { text: root.guide-target ? "DESTINATION  /  YOUR NEXT STEP" : (Store.experience-score < 0 ? "DESTINATION" : "PLANNED · " + Store.experience-arranged + " / " + Store.experience-total + " SCANNED"); font-size: 9px; color: root.guide-target || Store.experience-score >= 0 ? Theme.success : Theme.text-faint; overflow: elide; }
+                    UiText { text: Store.ws-reviewing ? "Review plan" : "Organizing board"; font-size: 17px; overflow: elide; }
+                    if Store.experience-score >= 0 : Rectangle {
+                        height: 3px; border-radius: 2px; background: Theme.track; clip: true;
+                        Rectangle { x: 0px; y: 0px; height: parent.height; width: parent.width * clamp(Store.experience-score, 0, 100) / 100; background: Theme.success; border-radius: 2px; animate width { duration: Store.reduce-motion ? 1ms : 350ms; easing: ease-out; } }
                     }
+                }
+                TextButton { text: Store.experience-score < 0 ? "Mission Control" : "Mission · " + Store.experience-score + "%"; clicked => { root.studio-open = true; } }
+                TextButton {
+                    text: Store.ws-project-name == "" || root.narrow ? "Projects" : Store.ws-project-name;
+                    max-width: 160px;
+                    icon: Icons.template;
+                    enabled: Store.drives.length > 0;
+                    clicked => { Actions.open-tool(2); }
+                }
+            }
+            // Only all-drive mode offers a destination drive picker.
+            if Store.scope-kind == 1 || Store.scope-kind == 2 : Rectangle {
+                height: 50px; vertical-stretch: 0; border-radius: 11px; border-width: 1px;
+                border-color: root.guide-target ? Theme.success : #31503E;
+                background: Theme.success-bg;
+                HorizontalLayout {
+                    padding: 10px; spacing: 10px; cross-axis-alignment: center;
+                    Icon { d: Store.scope-kind == 1 ? Icons.folder : Icons.drive; glyph: 22px; tint: Theme.success; }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 3px;
+                        UiText { text: Store.scope-kind == 1 ? "Folder workspace" : "Drive workspace"; font-size: 14px; color: Theme.success; overflow: elide; }
+                        UiText { text: Store.scope-label; font-size: 11px; color: Theme.text; overflow: elide; }
+                    }
+                    Icon { d: Icons.lock; glyph: 14px; tint: Theme.success; }
+
+                }
+            }
+            if Store.scope-kind == 0 || Store.scope-kind == 3 : Rectangle {
+                height: 68px;
+                ScrollView {
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
+                    horizontal-scrollbar-policy: ScrollBarPolicy.as-needed;
+                    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
                     HorizontalLayout {
+                        width: max(1px, Store.drives.length * root.pill-w + max(0, Store.drives.length - 1) * 8px);
+                        height: 54px;
                         alignment: start;
                         spacing: 8px;
                         for d[i] in Store.drives : DrivePill {
+                            card-width: root.pill-w;
                             drive: d;
                             selected: Store.target-drive == i;
                             clicked => { Actions.select-target-drive(i); }
@@ -337,12 +512,18 @@ export component WorkspaceView inherits Rectangle {
             }
         }
 
-        // 2 · capacity
+        // The exact on-disk destination is always visible, including protected-system-drive redirection.
+        HorizontalLayout {
+            height: 22px; vertical-stretch: 0; spacing: 7px; cross-axis-alignment: center;
+            Icon { d: Store.ws-execution-locked ? Icons.lock : Icons.folder; glyph: 13px; tint: Store.ws-execution-locked ? Theme.danger : Theme.success; }
+            UiText { text: "Destination: " + Store.ws-destination-path; color: Store.ws-execution-locked ? Theme.danger : Theme.text-dim; font-size: 11px; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+        }
+        // 2 · capacity (the underlying drive, not a folder quota)
         VerticalLayout {
-            spacing: 7px;
+            spacing: 3px;
             vertical-stretch: 0;
             Rectangle {
-                height: 6px;
+                height: 5px;
                 border-radius: 3px;
                 background: #1B1B1B;
                 clip: true;
@@ -355,65 +536,128 @@ export component WorkspaceView inherits Rectangle {
                 Rectangle {
                     x: parent.width * clamp(Store.ws-used-ratio, 0, 1);
                     width: parent.width * clamp(Store.ws-planned-ratio, 0, 1 - clamp(Store.ws-used-ratio, 0, 1));
-                    background: #FFFFFF;
-                    opacity: Store.ws-over-capacity && !Store.reduce-motion ? 0.55 + 0.45 * sin(360deg * animation-tick() / 1.2s) : 1;
+                    background: Store.ws-over-capacity ? Theme.danger : Theme.success;
+                    opacity: 1;
                     animate x, width { duration: Store.reduce-motion ? 1ms : 600ms; easing: ease-out; }
                 }
             }
             HorizontalLayout {
+                height: 18px;
+                spacing: 8px;
                 UiText { text: Store.ws-capacity-text; font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; }
-                UiText { text: Store.ws-planned-text; font-size: 10px; color: Store.ws-over-capacity ? Theme.text : Theme.text-dim; }
+                UiText { text: Store.ws-planned-text; font-size: 11px; color: Store.ws-over-capacity ? Theme.danger : Theme.text-dim; overflow: elide; min-width: 0px; }
             }
         }
 
         // 3 · breadcrumb + actions
         HorizontalLayout {
             vertical-stretch: 0;
-            height: 28px;
-            spacing: 2px;
-            for c[i] in Store.ws-crumbs : HorizontalLayout {
-                spacing: 0px;
-                if i > 0 : Icon {
-                    d: Icons.chevron;
-                    glyph: 10px;
-                    tint: Theme.text-faint;
-                    y: (parent.height - self.height) / 2;
-                }
-                Crumb {
-                    name: c.name;
-                    target-id: c.id;
-                    last: i == Store.ws-crumbs.length - 1;
-                    clicked => { Actions.ws-open(c.id); }
+            height: 32px;
+            spacing: 5px;
+            cross-axis-alignment: center;
+            IconButton { d: Icons.arrow-up; label: "Parent folder"; enabled: Store.ws-current != 0; clicked => { Actions.ws-up(); } }
+            Flickable {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                content-width: max(self.width, trail.preferred-width);
+                interactive: self.content-width > self.width;
+                trail := HorizontalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    for c[i] in Store.ws-crumbs : HorizontalLayout {
+                        spacing: 0px;
+                        cross-axis-alignment: center;
+                        if i > 0 : Icon {
+                            d: Icons.chevron;
+                            glyph: 10px;
+                            tint: Theme.text-faint;
+                        }
+                        Crumb {
+                            name: c.name;
+                            target-id: c.id;
+                            last: i == Store.ws-crumbs.length - 1;
+                            clicked => { Actions.ws-open(c.id); }
+                        }
+                    }
                 }
             }
-            Rectangle { horizontal-stretch: 1; }
-            TextButton {
-                text: "New folder";
+            IconButton { d: Icons.undo; label: "Undo plan edit"; enabled: Store.ws-can-undo; clicked => { Actions.ws-history(false); } }
+            IconButton { d: Icons.redo; label: "Redo plan edit"; enabled: Store.ws-can-redo; clicked => { Actions.ws-history(true); } }
+            if !Store.ws-reviewing : TextButton {
+                text: "Add folder";
                 icon: Icons.folder-plus;
-                clicked => { root.creating = true; }
+                enabled: Store.drives.length > 0 && !Store.ws-reviewing;
+                clicked => { root.creating = !root.creating; }
             }
             TextButton {
                 text: root.confirm-clear ? "Confirm clear" : "Clear plan";
+                danger: root.confirm-clear;
                 icon: Icons.trash;
-                enabled: Store.ws-total-items > 0 || Store.ws-folders.length > 0;
+                enabled: root.has-plan;
                 clicked => {
                     if (root.confirm-clear) {
-                        root.confirm-clear = false;
+                        root.clear-target = -1;
                         Actions.ws-clear();
                     } else {
-                        root.confirm-clear = true;
+                        root.clear-target = Store.target-drive;
                     }
                 }
             }
         }
 
+        HorizontalLayout {
+            height: 34px;
+            vertical-stretch: 0;
+            spacing: 7px;
+            cross-axis-alignment: center;
+            board-search := SearchBox {
+                placeholder: Store.ws-reviewing ? "Search the plan" : "Search files and folders";
+                horizontal-stretch: 1;
+                edited(t) => { root.query = t; Actions.ws-query(t); }
+            }
+            TextButton {
+                text: Store.ws-sort-order == 1 ? "Sort: Size" : (Store.ws-sort-order == 2 ? "Sort: Added" : "Sort: Name");
+                icon: Icons.sort;
+                clicked => { root.sort-open = !root.sort-open; }
+            }
+            if Store.ws-clashes > 0 || Store.ws-conflicts-only : TextButton {
+                text: Store.ws-conflicts-only ? "Show all items" : "Conflicts " + Store.ws-clashes;
+                danger: Store.ws-clashes > 0;
+                clicked => {
+                    if Store.ws-conflicts-only { Actions.ws-conflicts(false); }
+                    else { Actions.ws-conflicts(true); }
+                }
+            }
+        }
+        if root.sort-open : HorizontalLayout {
+            height: 28px;
+            vertical-stretch: 0;
+            spacing: 5px;
+            alignment: start;
+            for label[i] in ["Name", "Size", "Last added"] : Chip {
+                label: label;
+                selected: Store.ws-sort-order == i;
+                compact: true;
+                clicked => { Actions.ws-sort(i); root.sort-open = false; }
+            }
+        }
+
+        if Store.ws-items.length > 0 || Store.board-select-mode : SelectionBar { kind: 2; }
+
         // 4 · board
         area := Rectangle {
             vertical-stretch: 1;
+            min-height: 0px;
+            clip: true;
+            background: Theme.panel;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Theme.divider;
 
             board := DropArea {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
                 can-drop(event) => {
-                    return Actions.accepts-drop(event.data, Store.ws-current) ? event.proposed-action : DragAction.none;
+                    return !Store.ws-reviewing && Actions.accepts-drop(event.data, Store.ws-current) ? event.proposed-action : DragAction.none;
                 }
                 dropped(event) => {
                     Actions.drop-on(event.data, Store.ws-current);
@@ -424,29 +668,30 @@ export component WorkspaceView inherits Rectangle {
                 Rectangle {
                     border-radius: 16px;
                     border-width: 1px;
-                    border-color: board.has-drag ? Theme.selected-border : transparent;
-                    background: board.has-drag ? #FFFFFF10 : transparent;
+                    border-color: board.has-drag || root.placed ? Theme.success : transparent;
+                    background: board.has-drag ? #86E6B11C : (root.placed ? #86E6B112 : transparent);
                     opacity: board.has-drag && Store.drag-hints-visible && !Store.reduce-motion ? 0.82 + 0.18 * sin(360deg * animation-tick() / 0.9s) : 1;
                     animate background, border-color, opacity { duration: Store.reduce-motion ? 1ms : 220ms; }
                 }
 
                 VerticalLayout {
-                    spacing: 10px;
-                    padding: 2px;
+                    spacing: 5px;
+                    padding: 8px;
 
                     // folder tiles
                     Rectangle {
                         vertical-stretch: 0;
-                        height: (Store.ws-folders.length > 0 || root.creating) ? min(tiles.preferred-height + 4px, 230px) : 0px;
+                        height: !Store.ws-reviewing && (Store.ws-folders.length > 0 || root.creating) ? min(tiles.preferred-height + 4px, Store.ws-items.length > 0 ? min(190px, area.height * 0.45) : max(0px, area.height - 18px)) : 0px;
                         animate height { duration: Store.reduce-motion ? 1ms : 340ms; easing: ease-in-out; }
                         clip: true;
-                        Flickable {
-                            content-height: tiles.preferred-height;
+                        ScrollView {
+                            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
                             tiles := FlexboxLayout {
+                                width: max(0px, root.width - 2 * root.inset - 28px);
                                 spacing: 10px;
                                 if root.creating : Rectangle {
                                     width: 164px;
-                                    height: 80px;
+                                    height: 88px;
                                     border-radius: 12px;
                                     border-width: 1px;
                                     border-color: Theme.selected-border;
@@ -454,14 +699,13 @@ export component WorkspaceView inherits Rectangle {
                                     VerticalLayout {
                                         padding: 12px;
                                         spacing: 6px;
-                                        UiText { text: "New folder"; font-size: 9px; color: Theme.text-dim; }
+                                        UiText { text: "New or existing folder"; font-size: 9px; color: Theme.text-dim; }
                                         Rectangle { vertical-stretch: 1; }
                                         Field {
                                             autofocus: true;
-                                            placeholder: "Name";
+                                            placeholder: "Name or relative path";
                                             accepted(t) => {
-                                                root.creating = false;
-                                                Actions.ws-new-folder(t);
+                                                if Actions.ws-new-folder(t) { root.creating = false; }
                                             }
                                             canceled => { root.creating = false; }
                                         }
@@ -475,14 +719,34 @@ export component WorkspaceView inherits Rectangle {
                         }
                     }
 
+                    // Column labels align with the fixed action and size columns.
+                    if Store.ws-items.length > 0 : Rectangle {
+                        height: 28px; vertical-stretch: 0;
+                        background: Theme.card;
+                        border-radius: 6px;
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 10px; spacing: 8px;
+                            UiText { text: Store.ws-reviewing ? "PLANNED ITEM / DESTINATION" : (Store.board-select-mode ? "NAME · SELECT ITEMS" : "NAME · CLICK FOR DETAILS"); font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; }
+                            if Store.show-file-details : UiText { text: "SIZE"; width: 80px; font-size: 10px; color: Theme.text-dim; horizontal-alignment: right; }
+                            UiText { text: "ACTIONS"; width: 50px; font-size: 9px; color: Theme.text-dim; horizontal-alignment: center; }
+                        }
+                    }
                     // staged items
                     Rectangle {
                         vertical-stretch: 1;
+                        min-height: 0px;
+                        clip: true;
                         ListView {
                             for it[i] in Store.ws-items : ItemRow {
                                 index: i;
                                 item: it;
                             }
+                        }
+                        if (Store.ws-reviewing || (root.query != "" && Store.ws-folders.length == 0)) && Store.ws-items.length == 0 : UiText {
+                            text: Store.ws-conflicts-only ? "No matching conflicts" : "No matching planned items";
+                            color: Theme.text-dim;
+                            horizontal-alignment: center;
+                            width: parent.width;
                         }
                     }
                 }
@@ -508,83 +772,93 @@ export component WorkspaceView inherits Rectangle {
                     }
                 }
 
-                // empty state: three breathing squares + hint
-                if Store.ws-folders.length == 0 && Store.ws-items.length == 0 && !root.creating : Rectangle {
-                    for k in 3 : Rectangle {
-                        width: 64px + k * 34px;
-                        height: self.width;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2 - 18px;
-                        border-radius: 16px + k * 6px;
-                        border-width: 1px;
-                        border-color: #FFFFFF;
-                        opacity: Store.reduce-motion ? 0.12 : 0.05 + 0.14 * (0.5 + 0.5 * sin(360deg * (animation-tick() / 3.2s - k * 0.16)));
-                        transform-scale: Store.reduce-motion ? 1 : 0.94 + 0.06 * (0.5 + 0.5 * sin(360deg * (animation-tick() / 3.2s - k * 0.16)));
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 6px;
-                        y: 78px;
-                        UiText {
-                            text: Store.view-id == 3 ? "Pick a template on the left to shape this drive" : "Start organizing this drive";
-                            font-size: 14px;
-                            horizontal-alignment: center;
-                        }
-                        UiText {
-                            text: "Drag files here, drop them on a folder, or use + in the source list.";
-                            font-size: 10px;
-                            color: Theme.text-faint;
-                            horizontal-alignment: center;
-                        }
+                if !Store.ws-reviewing && Store.ws-items.length == 0 && Store.ws-folders.length == 0 && !root.creating && root.query == "" : VerticalLayout {
+                    x: 12px; y: 0px; width: parent.width - 24px; height: parent.height;
+                    alignment: center;
+                    cross-axis-alignment: center;
+                    spacing: 8px;
+                    Icon { d: Icons.folder-plus; glyph: 26px; tint: Theme.text-dim; }
+                    UiText { text: Store.drives.length == 0 ? "No drives detected" : (Store.ws-current != 0 ? "This planned folder is empty" : "Ready for your files"); font-size: 17px; horizontal-alignment: center; }
+                    UiText {
+                        text: Store.drives.length == 0 ? "Connect a drive and reopen Ghoghnoos." : "Use + beside a source item, or drop it here. Files stay in place until you apply the plan.";
+                        wrap: word-wrap;
+                        font-size: 11px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
                     }
                 }
             }
         }
 
-        // 5 · footer
+        if Store.ws-selected >= 0 && !Store.board-select-mode && root.height >= 640px : ItemInspector { }
+
+        // 5 · footer: keep the action area distinct from the board.
+        Rectangle { height: 1px; vertical-stretch: 0; background: Theme.divider; }
         HorizontalLayout {
             vertical-stretch: 0;
-            height: 30px;
-            spacing: 12px;
-            UiText { text: Store.ws-summary-text; font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; overflow: elide; }
-            if Store.ws-clashes > 0 : UiText {
-                text: Store.ws-clashes + " name clash" + (Store.ws-clashes == 1 ? "" : "es");
-                font-size: 10px;
-                color: Theme.text;
+            height: 36px;
+            spacing: 8px;
+            cross-axis-alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                UiText { text: Store.ws-opening-folder ? "Opening folder contents…" : Store.ws-summary-text; font-size: 12px; overflow: elide; }
+                UiText { text: root.confirm-clear ? "Clear removes plan entries only" : (Store.experience-score == 100 && Store.scan-state == 2 ? "All scanned files planned · review before applying" : "× removes from plan · originals stay in place"); font-size: 10px; color: Store.experience-score == 100 && Store.scan-state == 2 ? Theme.success : Theme.text-dim; overflow: elide; }
             }
             TextButton {
-                text: "Apply plan";
-                icon: Icons.lock;
-                enabled: false;
+                text: Store.ws-reviewing ? "Back to folders" : "Review plan";
+                icon: Store.ws-reviewing ? Icons.folder : Icons.files;
+                enabled: Store.ws-reviewing || Store.ws-total-items > 0;
+                clicked => {
+                    Actions.ws-review(!Store.ws-reviewing);
+                }
+            }
+            TextButton {
+                text: Store.ws-execution-locked ? "Check restrictions" : "Check & apply";
+                positive: !Store.ws-execution-locked;
+                danger: Store.ws-execution-locked;
+                icon: Store.ws-execution-locked ? Icons.lock : Icons.check;
+                enabled: root.has-plan;
+                clicked => { Actions.open-tool(1); }
             }
         }
     }
 
-    TemplateEditor { host-width: root.width; host-height: root.height; }
-
-    // toast
-    Rectangle {
-        property <bool> up: Store.toast-visible;
-        width: min(parent.width - 40px, max(160px, toast-text.preferred-width + 36px));
-        height: 34px;
-        x: (parent.width - self.width) / 2;
-        y: self.up ? parent.height - 74px : parent.height + 6px;
-        opacity: self.up ? 1 : 0;
-        animate y { duration: Store.reduce-motion ? 1ms : 340ms; easing: ease-out; }
-        animate opacity { duration: Store.reduce-motion ? 1ms : 260ms; }
-        border-radius: 17px;
-        border-width: 1px;
-        border-color: Theme.selected-border;
-        background: #181818F2;
-        drop-shadow-blur: 18px;
-        drop-shadow-color: #000000AA;
-        toast-text := UiText {
-            text: Store.toast-text;
-            font-size: 11px;
-            horizontal-alignment: center;
-            width: parent.width - 24px;
-            x: 12px;
-            overflow: elide;
+        // Compact windows use an explicit details sheet instead of shrinking the file list.
+        if Store.ws-selected >= 0 && root.height < 640px : Rectangle {
+            x: 0px; y: 0px; width: root.width; height: root.height;
+            background: #00000088;
+            TouchArea { clicked => { Actions.ws-select-item(-1); } }
+            ItemInspector {
+                x: root.inset; y: max(0px, parent.height - self.height - 14px); width: parent.width - 2 * root.inset;
+            }
         }
     }
+
+    if Store.scope-picking-folder : Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height; background: Theme.bg;
+        TouchArea { }
+        VerticalLayout {
+            padding: 26px; alignment: center; cross-axis-alignment: center; spacing: 12px;
+            Icon { d: Icons.folder; glyph: 40px; tint: Theme.success; }
+            UiText { text: "Choose your folder"; font-size: 23px; horizontal-alignment: center; }
+            UiText { text: "Open a drive on the left, enter a folder and select This folder or With subfolders. Your previous board is saved."; font-size: 12px; color: Theme.text-dim; wrap: word-wrap; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center; spacing: 8px;
+                TextButton { text: "Cancel"; clicked => { Store.scope-picking-folder = false; Actions.select-view(Store.scope-kind == 0 ? 0 : 2); } }
+                TextButton { text: "Other scope"; positive: true; clicked => { root.choose-scope(); } }
+            }
+        }
+    }
+    if root.studio-open && !Store.scope-picking-folder : ExperienceView { x: 0px; y: 0px; width: root.width; height: root.height; mode <=> root.studio-mode; close => { root.studio-open = false; } }
+    TemplateEditor { host-width: root.width; host-height: root.height; }
+    ToolsPanel {
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        x: Store.active-tool > 0 ? 0px : 34px;
+        opacity: Store.active-tool > 0 ? 1 : 0;
+        visible: Store.active-tool > 0;
+        animate x, opacity { duration: Store.reduce-motion ? 1ms : 290ms; easing: ease-out; }
+    }
+
 }

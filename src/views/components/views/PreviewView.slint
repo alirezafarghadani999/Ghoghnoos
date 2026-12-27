@@ -1,0 +1,62 @@
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon, IconButton, TextButton, Spinner } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+export component PreviewView inherits Rectangle {
+    background: #000000b8;
+    init => { preview-key.focus(); }
+    preview-key := FocusScope {
+        width: 0px;
+        key-pressed(event) => { if event.text == Key.Escape { Actions.preview-close(); return accept; } return reject; }
+    }
+    TouchArea { clicked => { Actions.preview-close(); } }
+    Rectangle {
+        width: min(parent.width - 64px, 820px);
+        height: min(parent.height - 64px, 640px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 14px; border-width: 1px; border-color: Theme.border-strong;
+        background: Theme.card;
+        TouchArea { }
+        VerticalLayout {
+            padding: 18px; spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px; cross-axis-alignment: center;
+                Icon { d: Icons.inspect; glyph: 20px; tint: Theme.success; }
+                VerticalLayout {
+                    horizontal-stretch: 1; min-width: 0px; spacing: 4px;
+                    UiText { text: "QUICK LOOK"; color: Theme.success; font-size: 10px; }
+                    UiText { text: Store.preview-name; font-size: 18px; overflow: elide; }
+                    UiText { text: Store.preview-path; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                }
+                IconButton { d: Icons.close; label: "Close preview"; clicked => { Actions.preview-close(); } }
+            }
+            Rectangle {
+                vertical-stretch: 1; min-height: 0px; border-radius: 10px; background: #101010; clip: true;
+                if Store.preview-has-image : Image {
+                    x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+                    source: Store.preview-image; image-fit: contain;
+                }
+                if !Store.preview-has-image : VerticalLayout {
+                    padding: 16px; alignment: center; cross-axis-alignment: center; spacing: 12px;
+                    if Store.preview-detail == "Loading preview…" : Spinner { }
+                    if Store.preview-detail != "Loading preview…" : Icon { d: Store.preview-media ? Icons.play : Icons.file; glyph: 48px; tint: Theme.success; }
+                    UiText { text: Store.preview-detail == "Loading preview…" ? "Preparing preview" : (Store.preview-media ? "Media preview" : "File preview"); font-size: 16px; horizontal-alignment: center; }
+                    if Store.preview-media : TextButton {
+                        text: Store.preview-playing ? "Stop preview" : "Play preview";
+                        icon: Store.preview-playing ? Icons.stop : Icons.play; positive: !Store.preview-playing;
+                        clicked => { Actions.preview-play(); }
+                    }
+                }
+            }
+            UiText { text: Store.preview-detail; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px; cross-axis-alignment: center;
+                UiText { text: "Read-only · your files stay in place"; color: Theme.success; font-size: 10px; horizontal-stretch: 1; overflow: elide; }
+                if Store.preview-can-open : TextButton { text: "Open in viewer"; clicked => { Actions.preview-external(); } }
+
+            }
+        }
+    }
+}

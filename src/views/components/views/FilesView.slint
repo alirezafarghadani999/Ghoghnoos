@@ -5,8 +5,11 @@ import { FileRow } from "../fileRow.slint";
 import { SearchBox, Chip, UiText, TextButton } from "../common.slint";
 import { SourceBar } from "SourceBar.slint";
 import { Icons } from "../icons.slint";
+import { SelectionBar } from "../SelectionBar.slint";
 
 export component FilesView inherits Rectangle {
+    property <int> scope-revision: Store.scope-revision;
+    changed scope-revision => { search.clear(); }
     VerticalLayout {
         padding-top: 12px;
         padding-left: 10px;
@@ -15,19 +18,25 @@ export component FilesView inherits Rectangle {
 
         SourceBar { }
 
-        SearchBox {
+        search := SearchBox {
             placeholder: "Search files";
             edited(t) => { Actions.files-query(t); }
         }
+
+        SelectionBar { kind: 0; idle-label: Store.files-summary; file-filters: true; selection-available: Store.files.length > 0; }
 
         // collapsible filter header: categories, found formats, smart picks
         Rectangle {
             vertical-stretch: 0;
             clip: true;
-            height: Store.filters-open ? hdr.preferred-height : 0px;
+            height: Store.filters-open && !Store.files-select-mode ? min(hdr.preferred-height + 4px, root.height * 0.34) : 0px;
+            visible: Store.filters-open && !Store.files-select-mode;
             animate height { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-in-out; }
 
-            hdr := VerticalLayout {
+            ScrollView {
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                hdr := VerticalLayout {
+                width: max(0px, root.width - 32px);
                 spacing: 8px;
                 y: 0;
 
@@ -41,10 +50,22 @@ export component FilesView inherits Rectangle {
                     }
                 }
 
+                FlexboxLayout {
+                    spacing: 4px;
+                    for label[i] in ["Size", "Newest", "Oldest", "A–Z"] : Chip {
+                        label: label;
+                        compact: true;
+                        selected: Store.files-sort-order == i;
+                        clicked => { Actions.files-sort(i); }
+                    }
+                }
+
                 if Store.extensions.length > 0 : Rectangle {
-                    height: min(exts.preferred-height, 48px);
+                    height: min(exts.preferred-height + 4px, 76px);
                     ScrollView {
+                        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
                         exts := FlexboxLayout {
+                            width: max(0px, hdr.width - 12px);
                             spacing: 4px;
                             for e in Store.extensions : Chip {
                                 label: e.label;
@@ -68,49 +89,20 @@ export component FilesView inherits Rectangle {
                     }
                 }
             }
-        }
-
-        // toolbar
-        HorizontalLayout {
-            spacing: 6px;
-            padding-left: 2px;
-            UiText {
-                text: Store.files-summary;
-                font-size: 10px;
-                color: Theme.text-dim;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
-            TextButton {
-                text: Store.filters-open ? "Hide filters" : "Filters";
-                icon: Icons.sliders;
-                clicked => { Store.filters-open = !Store.filters-open; }
-            }
-            Chip {
-                label: Store.files-sort-label;
-                compact: true;
-                clicked => { Actions.files-sort(); }
             }
         }
 
-        // stage-all strip
-        Rectangle {
-            height: Store.stage-label != "" ? 28px : 0px;
-            clip: true;
-            vertical-stretch: 0;
-            animate height { duration: Store.reduce-motion ? 1ms : 220ms; easing: ease-out; }
-            TextButton {
-                x: 0;
-                width: parent.width;
-                height: 26px;
-                text: Store.stage-label;
-                icon: Icons.folder-plus;
-                clicked => { Actions.stage-filtered(); }
-            }
+        if !Store.files-select-mode && (Store.files-filters-active || Store.stage-label != "") : HorizontalLayout {
+            height: 30px; vertical-stretch: 0; spacing: 5px; cross-axis-alignment: center;
+            UiText { text: Store.files-filters-active ? (Store.files-active-filters == "" ? "Search active" : Store.files-active-filters) : ""; font-size: 10px; color: Theme.text-dim; horizontal-stretch: 1; min-width: 0px; overflow: elide; }
+            if Store.files-filters-active : TextButton { text: "Clear"; clicked => { search.clear-silent(); Actions.files-clear-filters(); } }
+            if Store.stage-label != "" : TextButton { text: Store.stage-label; icon: Icons.plus; clicked => { Actions.stage-filtered(); } }
         }
 
         Rectangle {
             vertical-stretch: 1;
+            min-height: 0px;
+            clip: true;
             ListView {
                 for f[i] in Store.files : FileRow {
                     index: i;
@@ -119,7 +111,7 @@ export component FilesView inherits Rectangle {
                 }
             }
             if Store.files.length == 0 : UiText {
-                text: Store.scan-state == 1 ? "Scanning files…" : (Store.hide-staged-items ? "No unarranged files match" : "No files match");
+                text: Store.scan-state == 0 ? "Choose a scope above to find files" : (Store.scan-state == 1 ? "Scanning files…" : (Store.scan-state == 3 ? "Scan stopped. Rescan for more results." : "No matching files. Try clearing filters."));
                 font-size: 11px;
                 color: Theme.text-faint;
                 horizontal-alignment: center;

@@ -1,13 +1,15 @@
 import { Store } from "../../store.slint";
 
-// Cross-fades and slides a view in/out; reduced-motion is respected globally.
+// Animate entry; hide outgoing views immediately so they cannot intercept clicks.
 export component ViewSlot inherits Rectangle {
     in property <bool> active;
     in property <length> shift: 14px;
     opacity: root.active ? 1 : 0;
     x: root.active ? 0px : root.shift;
-    visible: self.opacity > 0.01;
+    y: root.active || Store.reduce-motion ? 0px : 4px;
+    clip: true;
+    visible: root.active;
     animate opacity { duration: Store.reduce-motion ? 1ms : 220ms; easing: ease-out; }
-    animate x { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-out; }
+    animate x, y { duration: Store.reduce-motion ? 1ms : 300ms; easing: ease-out; }
     @children
 }

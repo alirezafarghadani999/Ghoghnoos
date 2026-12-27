@@ -1449,8 +1449,10 @@ dependencies = [
 
 [[package]]
 name = "ghoghnoos"
-version = "0.1.0"
+version = "0.7.2"
 dependencies = [
+ "crc32fast",
+ "image",
  "serde",
  "serde_json",
  "slint",

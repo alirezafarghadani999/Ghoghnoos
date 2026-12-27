@@ -6,7 +6,7 @@ import { Icons } from "icons.slint";
 
 export component UiText inherits Text {
     font-family: "ABeeZee";
-    font-size: 11px;
+    font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
 }
@@ -32,24 +32,45 @@ export component IconButton inherits Rectangle {
     in property <string> d;
     in property <length> glyph: 13px;
     in property <bool> filled: false;
-    out property <bool> hovered: ta.has-hover;
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <color> accent: Theme.text-dim;
+    out property <bool> hovered: ta.has-hover || key.has-focus;
     callback clicked();
 
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 7px;
-    background: ta.has-hover ? Theme.hover : transparent;
+    background: ta.has-hover && root.enabled ? (root.accent == Theme.danger ? Theme.danger-bg : (root.accent == Theme.success ? Theme.success-bg : Theme.hover)) : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    border-width: key.has-focus ? 1px : 0px;
+    border-color: Theme.selected-border;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
     animate background { duration: Store.reduce-motion ? 1ms : 150ms; }
 
     Icon {
         d: root.d;
         glyph: root.glyph;
-        tint: ta.has-hover ? Theme.text : Theme.text-dim;
+        tint: ta.has-hover && root.accent == Theme.text-dim ? Theme.text : root.accent;
     }
 
     ta := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
+        clicked => { key.focus(); root.clicked(); }
+    }
+    key := FocusScope {
+        width: 0px;
+        enabled: root.enabled && root.visible;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
     }
 }
 
@@ -58,18 +79,24 @@ export component TextButton inherits Rectangle {
     in property <string> text;
     in property <string> icon;
     in property <bool> primary: false;
+    in property <bool> positive: false;
+    in property <bool> danger: false;
     in property <bool> enabled: true;
     callback clicked();
 
-    height: 26px;
-    min-width: lay.min-width;
+    height: 30px;
+    min-width: min(lay.preferred-width, 70px);
     preferred-width: lay.preferred-width;
-    max-width: lay.preferred-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     border-radius: 8px;
     border-width: 1px;
     opacity: root.enabled ? 1 : 0.45;
-    border-color: root.primary ? transparent : (ta.has-hover && root.enabled ? Theme.selected-border : Theme.border-strong);
-    background: root.primary ? (ta.has-hover && root.enabled ? #E6E6E6 : #FFFFFF) : (ta.has-hover && root.enabled ? Theme.card-hover : transparent);
+    border-color: key.has-focus ? Theme.selected-border : (root.positive ? Theme.success : (root.danger ? Theme.danger : (root.primary ? transparent : (ta.has-hover && root.enabled ? Theme.selected-border : Theme.border-strong))));
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    background: root.positive ? (ta.has-hover && root.enabled ? Theme.success-hover : Theme.success) : (root.danger ? Theme.danger-bg : (root.primary ? (ta.has-hover && root.enabled ? #E6E6E6 : #FFFFFF) : (ta.has-hover && root.enabled ? Theme.card-hover : transparent)));
     animate background, border-color { duration: Store.reduce-motion ? 1ms : 180ms; }
 
     lay := HorizontalLayout {
@@ -77,23 +104,39 @@ export component TextButton inherits Rectangle {
         padding-right: 11px;
         spacing: 6px;
         alignment: center;
+        cross-axis-alignment: center;
         if root.icon != "" : Icon {
             d: root.icon;
             glyph: 12px;
-            tint: root.primary ? #0C0C0C : Theme.text;
-            y: (parent.height - self.height) / 2;
+            tint: (root.primary || root.positive) ? #0C0C0C : (root.danger ? Theme.danger : Theme.text);
         }
         UiText {
             text: root.text;
-            font-size: 11px;
-            color: root.primary ? #0C0C0C : Theme.text;
+            font-size: 12px;
+            min-width: 0px;
+            overflow: elide;
+            color: (root.primary || root.positive) ? #0C0C0C : (root.danger ? Theme.danger : Theme.text);
         }
     }
+
+    transform-scale: Store.reduce-motion ? 1 : (ta.pressed && root.enabled ? 0.96 : 1);
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 160ms; easing: ease-out; }
 
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
-        clicked => { root.clicked(); }
+        clicked => { key.focus(); root.clicked(); }
+    }
+    key := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
     }
 }
 
@@ -104,13 +147,18 @@ export component Chip inherits Rectangle {
     in property <bool> compact: false;
     callback clicked();
 
-    height: root.compact ? 20px : 24px;
+    height: root.compact ? 24px : 28px;
     min-width: lay.min-width;
     preferred-width: lay.preferred-width;
     max-width: lay.preferred-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
     border-radius: self.height / 2;
     border-width: 1px;
-    border-color: root.selected ? Theme.selected-border : (ta.has-hover ? Theme.border-strong : Theme.border);
+    border-color: root.selected || key.has-focus ? Theme.selected-border : (ta.has-hover ? Theme.border-strong : Theme.border);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
     background: root.selected ? Theme.selected : (ta.has-hover ? Theme.card-hover : transparent);
     animate background, border-color { duration: Store.reduce-motion ? 1ms : 180ms; }
 
@@ -132,17 +180,37 @@ export component Chip inherits Rectangle {
         }
     }
 
+    transform-scale: Store.reduce-motion ? 1 : (ta.pressed ? 0.93 : 1);
+    animate transform-scale { duration: Store.reduce-motion ? 1ms : 150ms; easing: ease-out; }
+
     ta := TouchArea {
         mouse-cursor: MouseCursor.pointer;
-        clicked => { root.clicked(); }
+        clicked => { key.focus(); root.clicked(); }
+    }
+    key := FocusScope {
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == Key.Space || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
     }
 }
 
 export component SearchBox inherits Rectangle {
     in property <string> placeholder: "Search";
     callback edited(string);
+    public function clear-silent() { input.text = ""; }
+    public function clear() {
+        root.clear-silent();
+        root.edited("");
+    }
 
-    height: 28px;
+    height: 34px;
+    min-width: 0px;
+    vertical-stretch: 0;
     border-radius: 8px;
     border-width: 1px;
     background: Theme.bg;
@@ -153,13 +221,17 @@ export component SearchBox inherits Rectangle {
         padding-left: 9px;
         padding-right: 4px;
         spacing: 7px;
+        cross-axis-alignment: center;
         Icon {
             d: Icons.search;
             glyph: 13px;
             tint: input.has-focus ? Theme.text : Theme.text-dim;
-            y: (parent.height - self.height) / 2;
         }
         Rectangle {
+            height: root.height - 2px;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
             input := TextInput {
                 font-family: "ABeeZee";
                 font-size: 12px;
@@ -168,7 +240,16 @@ export component SearchBox inherits Rectangle {
                 vertical-alignment: center;
                 width: parent.width;
                 height: parent.height;
+                accessible-label: root.placeholder;
                 edited => { root.edited(self.text); }
+                accepted => { root.edited(self.text); }
+                key-pressed(event) => {
+                    if event.text == Key.Escape && self.text != "" {
+                        root.clear();
+                        return accept;
+                    }
+                    return reject;
+                }
             }
             if input.text == "" : UiText {
                 text: root.placeholder;
@@ -177,16 +258,14 @@ export component SearchBox inherits Rectangle {
                 x: 0;
                 width: parent.width;
                 height: parent.height;
+                overflow: elide;
             }
         }
         if input.text != "" : IconButton {
             d: Icons.close;
             glyph: 11px;
-            y: (parent.height - self.height) / 2;
-            clicked => {
-                input.text = "";
-                root.edited("");
-            }
+            label: "Clear search";
+            clicked => { root.clear(); input.focus(); }
         }
     }
 }
@@ -196,11 +275,13 @@ export component Field inherits Rectangle {
     in property <string> text;
     in property <string> placeholder;
     in property <bool> autofocus: false;
+    out property <string> value: input.text;
     callback edited(string);
     callback accepted(string);
     callback canceled();
 
-    height: 26px;
+    height: 30px;
+    min-width: 0px;
     border-radius: 7px;
     border-width: 1px;
     background: Theme.bg;
@@ -219,6 +300,8 @@ export component Field inherits Rectangle {
         Rectangle {
             min-width: 0px;
             preferred-width: 10px;
+            horizontal-stretch: 1;
+            clip: true;
             input := TextInput {
                 text: root.text;
                 font-size: 12px;
@@ -256,8 +339,8 @@ export component Toggle inherits Rectangle {
     height: 16px;
     border-radius: 8px;
     border-width: 1px;
-    border-color: root.on ? Theme.selected-border : Theme.border-strong;
-    background: root.on ? Theme.selected : transparent;
+    border-color: root.on ? Theme.success : Theme.border-strong;
+    background: root.on ? Theme.success-bg : transparent;
     animate background, border-color { duration: Store.reduce-motion ? 1ms : 200ms; }
 
     Rectangle {
@@ -266,7 +349,7 @@ export component Toggle inherits Rectangle {
         border-radius: 5px;
         y: 2px;
         x: root.on ? parent.width - self.width - 3px : 3px;
-        background: root.on ? #FFFFFF : Theme.text-faint;
+        background: root.on ? Theme.success : Theme.text-faint;
         animate x { duration: Store.reduce-motion ? 1ms : 220ms; easing: ease-in-out; }
         animate background { duration: Store.reduce-motion ? 1ms : 200ms; }
     }
@@ -293,16 +376,9 @@ export component Spinner inherits Rectangle {
     }
 }
 
-// Fades a list row in; the first rows are staggered.
+// Keep recycled list rows visible as soon as they enter the viewport.
 export component Appear inherits Rectangle {
     in property <int> index: 0;
-    out property <bool> shown: root.index >= 10;
-    opacity: root.shown ? 1 : 0;
-    animate opacity { duration: Store.reduce-motion ? 1ms : 280ms; easing: ease-out; }
-    Timer {
-        running: !root.shown;
-        interval: Store.reduce-motion ? 1ms : 1ms + min(root.index, 9) * 32ms;
-        triggered => { root.shown = true; }
-    }
+    out property <bool> shown: true;
     @children
 }

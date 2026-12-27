@@ -1,0 +1,58 @@
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, TextButton, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+// A non-modal, live tutorial: the board stays usable while the user follows each mission.
+export component GuideBar inherits Rectangle {
+    callback choose-scope();
+    callback finish();
+    callback reveal-board();
+    in property <bool> board-visible: true;
+    in-out property <bool> destination-confirmed: false;
+    property <int> step: (Store.active-tool == 1 || (Store.session-has-transfer && Store.session-issues == 0 && Store.ws-total-items == 0 && Store.tool-phase == 4)) ? 4 : (Store.scope-picking-folder || Store.scan-state == 0 ? 0 : (!root.destination-confirmed ? 1 : (Store.ws-total-items > 0 ? 3 : 2)));
+    property <[string]> titles: ["Choose your territory", "Pick your destination", "Place your first file", "Build and review your plan", "Ready for the final check"];
+    property <string> instruction: root.step == 0 ? (Store.scope-picking-folder ? "Open a drive on the left, enter a folder, then choose This folder or With subfolders." : "Choose one folder, one drive or all drives. No files are moved during scanning.") : root.step == 1 ? (!root.board-visible ? "Open the board to see your destination before confirming it." : Store.ws-execution-locked ? "This destination is protected or unavailable. Choose a different scope or drive." : Store.scope-kind == 1 ? "Files will be organized directly in your selected folder. Confirm the destination to begin." : (Store.scope-kind == 2 ? "Your board is locked to this drive. Confirm the destination to begin." : "Select a destination drive on the right, then confirm it here.")) : root.step == 2 ? (Store.scan-state == 1 && Store.experience-total == 0 ? "Scanning your scope. Wait for files to appear on the left." : (Store.experience-total == 0 ? "No eligible files found. Browse folders or change scope." : "Use +, drag a file, or choose Select to add multiple files. Create folders to organize your plan.")) : root.step == 3 ? (!root.board-visible ? "Keep browsing or open the board to review the plan." : Store.ws-clashes > 0 ? "Select a conflict row. Rename, move or remove it from the plan." : "Keep adding. Use Select for batches, click a row for details, or the eye to preview. Review when ready.") : (Store.tool-phase == 4 ? (Store.active-tool == 0 ? "Your transfer is complete. Start a new plan or finish the guide." : "Read the actual transfer results. Completed items are removed from the plan; review any skipped items.") : "Review Copy or Move in the transfer panel. Only confirm when ready; the guide never moves files.");
+    background: #121C17;
+    clip: true;
+    Rectangle { x: 0px; y: 0px; width: 3px; height: parent.height; background: Theme.success; }
+    HorizontalLayout {
+        padding-left: 17px; padding-right: 16px; padding-top: 7px; padding-bottom: 7px;
+        spacing: 14px; cross-axis-alignment: center;
+        Rectangle {
+            width: 46px; height: 46px; border-radius: 12px; background: Theme.success-bg; border-width: 1px; border-color: #3B7054;
+            UiText { text: "0" + (root.step + 1); color: Theme.success; font-size: 20px; horizontal-alignment: center; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 3px;
+            HorizontalLayout {
+                spacing: 9px;
+                UiText { text: "MISSION " + (root.step + 1) + "/5"; font-size: 10px; color: Theme.success; horizontal-stretch: 0; }
+                UiText { text: root.step == 4 && Store.active-tool == 0 ? "Session complete" : root.titles[root.step]; font-size: 14px; horizontal-stretch: 1; overflow: elide; }
+            }
+            UiText { text: root.instruction; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+            HorizontalLayout {
+                height: 4px; spacing: 4px;
+                for i in [0, 1, 2, 3, 4] : Rectangle {
+                    horizontal-stretch: 1; border-radius: 2px;
+                    background: i < root.step ? Theme.success : (i == root.step ? #477D60 : Theme.track);
+                    animate background { duration: Store.reduce-motion ? 1ms : 220ms; }
+                }
+            }
+        }
+        if root.step == 0 : TextButton { text: Store.scope-picking-folder ? "Change scope" : "Choose scope"; positive: true; enabled: Store.active-tool == 0; clicked => { root.choose-scope(); } }
+        if root.step == 1 : TextButton { text: !root.board-visible ? "Show board" : (Store.ws-execution-locked ? "Change scope" : (Store.scope-kind == 1 ? "Use this folder" : "Use this drive")); positive: true; enabled: Store.active-tool == 0; clicked => { if !root.board-visible { root.reveal-board(); } else if Store.ws-execution-locked { root.choose-scope(); } else { root.destination-confirmed = true; } } }
+        if root.step == 2 : TextButton {
+            text: Store.experience-total == 0 && Store.scan-state != 1 ? "Browse folders" : "Show files";
+            positive: true;
+            clicked => { Actions.select-view(Store.experience-total == 0 && Store.scan-state != 1 ? 1 : 2); }
+        }
+        if root.step == 3 : TextButton {
+            text: !root.board-visible ? "Show board" : (Store.ws-clashes > 0 ? (Store.ws-conflicts-only ? "Resolve conflicts" : "Review conflicts") : (Store.ws-reviewing ? "Transfer check" : "Review when ready"));
+            positive: true; enabled: Store.ws-total-items > 0 && Store.active-tool == 0 && (!root.board-visible || !(Store.ws-clashes > 0 && Store.ws-conflicts-only));
+            clicked => { if !root.board-visible { root.reveal-board(); } else if Store.ws-clashes > 0 && !Store.ws-conflicts-only { Actions.ws-conflicts(true); } else if Store.ws-reviewing { Actions.open-tool(1); } else { Actions.ws-review(true); } }
+        }
+        if root.step == 4 && Store.tool-phase == 4 : TextButton { text: "Finish guide"; positive: true; clicked => { root.finish(); } }
+    }
+    Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: #294334; }
+}

@@ -3,38 +3,41 @@ import { Store, Actions } from "../store.slint";
 import { Theme } from "../theme.slint";
 import { UiText, IconButton, Appear } from "common.slint";
 import { Icons } from "icons.slint";
+import { SelectionMark } from "SelectionBar.slint";
 
 // File row used by the explorer (original 24px row, now draggable).
 export component FileCard inherits Appear {
     in property <ItemStruct> file;
     callback stage();
+    property <bool> selecting: Store.explore-select-mode && !Store.scope-picking-folder;
+    property <bool> checked: root.index >= 0 && root.index < Store.explore-selection.length ? Store.explore-selection[root.index] : false;
 
-    height: Store.compact-mode ? 23px : 26px;
-    transform-scale: ts.has-hover ? 1.015 : 1;
-    animate transform-scale { duration: Store.reduce-motion ? 1ms : 150ms; easing: ease-out; }
+    height: Store.compact-mode ? 28px : 34px;
 
     DragArea {
-        allow-copy: true;
+        allow-copy: !root.selecting && !root.file.locked && !root.file.staged && !Store.scope-picking-folder;
         data: Actions.make-drag("F|" + root.file.path);
         drag-image: @image-url("../../static/icons/fileIcon.svg");
 
         Rectangle {
             border-radius: 6px;
-            background: ts.has-hover ? Theme.hover : transparent;
+            background: root.checked ? Theme.success-bg : (ts.has-hover ? Theme.hover : transparent);
             animate background { duration: Store.reduce-motion ? 1ms : 150ms; }
         }
 
-        ts := TouchArea { mouse-cursor: MouseCursor.default; }
+        ts := TouchArea { mouse-cursor: root.selecting ? MouseCursor.pointer : MouseCursor.default; clicked => { if root.selecting && !root.file.locked && !root.file.staged { Actions.selection-toggle(1, root.index); } } }
 
         HorizontalLayout {
+            cross-axis-alignment: center;
             alignment: start;
-            padding-left: 10px;
-            padding-right: 8px;
+            padding-left: root.selecting ? 36px : 10px;
+            padding-right: Store.scope-picking-folder ? 10px : (root.selecting ? 36px : 64px);
             spacing: 10px;
 
             Image {
                 source: @image-url("../../static/icons/fileIcon.svg");
-                y: (parent.height - self.height) / 2;
+                width: 16px;
+                height: 16px;
             }
 
             Text {
@@ -44,23 +47,42 @@ export component FileCard inherits Appear {
                 overflow: elide;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                min-width: 0px;
             }
 
             if Store.show-file-details : UiText {
                 text: file.size-text;
                 font-size: 9px;
-                color: Theme.text-faint;
-                opacity: (ts.has-hover || add.hovered) ? 0 : 1;
-                animate opacity { duration: Store.reduce-motion ? 1ms : 120ms; }
+                color: Theme.text-dim;
             }
         }
 
+        if root.selecting : SelectionMark {
+            x: 4px;
+            y: (parent.height - self.height) / 2;
+            checked: root.checked;
+            enabled: !root.file.locked && !root.file.staged;
+            label: "Select " + root.file.name;
+            clicked => { Actions.selection-toggle(1, root.index); }
+        }
+        IconButton {
+            x: parent.width - self.width - (root.selecting ? 6px : 34px);
+            y: (parent.height - self.height) / 2;
+            d: Icons.inspect;
+            accent: Theme.success;
+            label: "Preview " + root.file.name;
+            visible: !Store.scope-picking-folder;
+            clicked => { Actions.preview-file(root.file.path); }
+        }
         add := IconButton {
             x: parent.width - self.width - 6px;
             y: (parent.height - self.height) / 2;
-            d: Icons.plus;
-            opacity: (ts.has-hover || add.hovered) ? 1 : 0;
-            visible: self.opacity > 0.01;
+            d: root.file.locked ? Icons.lock : (root.file.staged ? Icons.check : Icons.plus);
+            enabled: !root.file.locked && !root.file.staged;
+            accent: root.file.locked ? Theme.danger : Theme.success;
+            label: root.file.staged ? "Already in the plan" : root.file.locked ? "Outside scope or protected" : "Add " + root.file.name + " to the plan";
+            opacity: Store.show-row-actions || ts.has-hover || add.hovered || root.file.locked || root.file.staged ? 1 : 0;
+            visible: !root.selecting && !Store.scope-picking-folder && self.opacity > 0.01;
             animate opacity { duration: Store.reduce-motion ? 1ms : 150ms; }
             clicked => { root.stage(); }
         }

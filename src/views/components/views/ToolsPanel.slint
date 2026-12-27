@@ -1,0 +1,261 @@
+import { ListView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { ToolRow } from "../../structs.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon, IconButton, TextButton, Chip, Field } from "../common.slint";
+import { GuideHint } from "GuideHint.slint";
+import { Icons } from "../icons.slint";
+import { SnapshotPicker } from "SnapshotPicker.slint";
+
+component DetailRow inherits Rectangle {
+    in property <ToolRow> entry;
+    property <bool> confirm-remove: false;
+    property <string> row-title: root.entry.title;
+    changed row-title => { root.confirm-remove = false; }
+    property <int> row-tool: Store.active-tool;
+    changed row-tool => { root.confirm-remove = false; }
+    height: root.confirm-remove ? 82px : (Store.active-tool == 1 || Store.active-tool == 5 ? 64px : 53px);
+    background: pointer.has-hover && Store.active-tool != 1 && Store.active-tool != 5 ? Theme.hover : Theme.card;
+    border-radius: 8px;
+    border-width: root.entry.status == 3 ? 1px : 0px;
+    border-color: root.entry.status == 3 ? Theme.success : Theme.selected-border;
+    clip: true;
+    animate background { duration: Store.reduce-motion ? 1ms : 175ms; easing: ease-out; }
+
+    if Store.active-tool == 4 : Rectangle {
+        x: 8px;
+        y: parent.height - 4px;
+        width: max(0px, parent.width - 16px) * root.entry.ratio;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.text-dim;
+    }
+    if !root.confirm-remove : HorizontalLayout {
+        padding: 8px;
+        padding-right: Store.active-tool == 2 || Store.active-tool == 4 || (Store.active-tool == 3 && Store.tool-can-up) ? 36px : 8px;
+        spacing: 9px;
+        cross-axis-alignment: center;
+        Icon {
+            d: root.entry.status == 3 ? Icons.check : (root.entry.status == 2 ? Icons.lock : (root.entry.status == 1 ? Icons.alert : (Store.active-tool == 4 ? Icons.folder : Icons.file)));
+            glyph: 14px;
+            tint: root.entry.status == 3 ? Theme.success : (root.entry.status == 2 ? Theme.danger : (root.entry.status == 1 ? Theme.warning : Theme.text-dim));
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            min-width: 0px;
+            horizontal-stretch: 1;
+            UiText { text: root.entry.title; font-size: 11px; overflow: elide; }
+            if root.entry.detail != "" : UiText { text: root.entry.detail; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+            if root.entry.note != "" : UiText { text: root.entry.note; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+        }
+    }
+    pointer := TouchArea {
+        enabled: !root.confirm-remove && Store.active-tool != 1 && Store.active-tool != 5;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { Actions.tool-pick(root.entry.id); }
+    }
+    if Store.active-tool == 2 && !root.confirm-remove : IconButton {
+        x: parent.width - 29px; y: (parent.height - self.height) / 2;
+        d: Icons.trash; accent: Theme.danger; label: "Remove project";
+        clicked => { root.confirm-remove = true; }
+    }
+    if root.confirm-remove : VerticalLayout {
+        padding: 8px; spacing: 5px;
+        UiText { text: "Remove " + root.entry.title + "? Files stay unchanged."; overflow: elide; }
+        HorizontalLayout {
+            alignment: end; spacing: 6px;
+            TextButton { text: "Cancel"; clicked => { root.confirm-remove = false; } }
+            TextButton { text: "Remove"; danger: true; clicked => { root.confirm-remove = false; Actions.project-remove(root.entry.title); } }
+        }
+    }
+    if Store.active-tool == 4 || (Store.active-tool == 3 && Store.tool-can-up) : IconButton {
+        x: parent.width - 29px;
+        y: (parent.height - self.height) / 2;
+        d: Icons.folder;
+        label: "Open source folder";
+        background: Theme.card;
+        clicked => { Actions.tool-explore(root.entry.id); }
+    }
+}
+
+export component ToolsPanel inherits Rectangle {
+    property <bool> confirm: false;
+    property <bool> restore-layout: true;
+    property <bool> backup-layout: true;
+    property <bool> recovery-tab: false;
+    property <int> phase: Store.tool-phase;
+    changed phase => { root.confirm = false; }
+    property <bool> move-mode: Store.tool-is-move;
+    changed move-mode => { root.confirm = false; }
+    property <int> tool-id: Store.active-tool;
+    changed tool-id => { root.confirm = false; root.recovery-tab = false; }
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.border;
+    TouchArea { }
+
+    if Store.snapshot-picker-mode == 0 : VerticalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        padding: 16px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            if Store.tool-can-up : IconButton { d: Icons.back; label: "Back"; clicked => { Actions.tool-up(); } }
+            UiText { text: Store.tool-title; font-size: 18px; horizontal-stretch: 1; overflow: elide; }
+            IconButton { d: Icons.close; label: "Close tool"; enabled: Store.tool-phase != 3; clicked => { Actions.close-tool(); } }
+        }
+        if Store.guide-visible : GuideHint {
+            heading: Store.active-tool == 5 ? "RESTORE POINTS / PROTECT YOUR FILES" : (Store.active-tool == 1 ? "TRANSFER / SAFETY CHECK" : (Store.active-tool == 2 ? "PROJECTS / YOUR BOARDS" : (Store.active-tool == 3 ? "DUPLICATES / REVIEW" : "SPACE MAP / EXPLORE")));
+            instruction: Store.active-tool == 5 ? "Choose Layout or Full, then Browse to select a backup folder. Recover opens a saved point for review." : (Store.active-tool == 1 ? (Store.tool-phase == 4 ? "Read the results. Close to review remaining items." : (Store.tool-phase == 3 ? "Wait for the transfer or use Stop." : "Choose Copy or Move, review the results, then confirm ready items.")) : (Store.active-tool == 2 ? "Select a project to open it. New creates a board; the trash icon removes only the saved plan." : (Store.active-tool == 3 ? "Open a verified group, choose a copy to keep, then plan the others." : "Select a folder to see its space usage. Use Back to return.")));
+        }
+        if Store.active-tool == 1 : HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            if Store.tool-phase != 3 : Chip { label: "Copy"; selected: !Store.tool-is-move; clicked => { Actions.tool-preview(false); } }
+            if Store.tool-phase != 3 : Chip { label: "Move"; selected: Store.tool-is-move; clicked => { Actions.tool-preview(true); } }
+            if Store.tool-phase == 3 : TextButton { text: "Stop"; icon: Icons.stop; clicked => { Actions.tool-stop(); } }
+        }
+        if Store.active-tool == 2 : HorizontalLayout {
+            spacing: 6px;
+            project := Field {
+                placeholder: "Project name";
+                horizontal-stretch: 1;
+                accepted(name) => { Actions.project-change(name, 0); }
+            }
+            TextButton { text: "New"; icon: Icons.plus; clicked => { Actions.project-change(project.value, 0); } }
+            TextButton { text: "Duplicate"; clicked => { Actions.project-change(project.value, 1); } }
+            TextButton { text: "Rename"; clicked => { Actions.project-change(project.value, 2); } }
+        }
+        if Store.active-tool == 5 : VerticalLayout {
+            spacing: 7px;
+            if Store.tool-phase != 3 : HorizontalLayout {
+                alignment: start; spacing: 6px;
+                Chip { label: "Create point"; selected: !root.recovery-tab; clicked => { root.recovery-tab = false; root.confirm = false; Actions.snapshot-path-edited(); } }
+                Chip { label: "Recover"; selected: root.recovery-tab; clicked => { root.recovery-tab = true; root.confirm = false; Actions.snapshot-path-edited(); } }
+            }
+            if !root.recovery-tab && Store.tool-phase != 3 : VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    for label[i] in ["Layout snapshot", "Full backup"] : Rectangle {
+                        horizontal-stretch: 1; min-width: 0px; height: 75px;
+                        border-radius: 10px; border-width: 1px;
+                        border-color: root.backup-layout == (i == 0) || kind-key.has-focus ? Theme.success : Theme.border;
+                        background: root.backup-layout == (i == 0) ? Theme.success-bg : Theme.card;
+                        VerticalLayout {
+                            padding: 9px; spacing: 4px;
+                            UiText { text: label; color: root.backup-layout == (i == 0) ? Theme.success : Theme.text; font-size: 13px; overflow: elide; }
+                            UiText { text: i == 0 ? "Paths + file identity. No contents. Small and fast." : "Paths + actual file contents. Uses extra disk space."; font-size: 10px; color: Theme.text-dim; wrap: word-wrap; }
+                        }
+                        accessible-role: button;
+                        accessible-label: label;
+                        accessible-action-default => { root.backup-layout = i == 0; }
+                        TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { kind-key.focus(); root.backup-layout = i == 0; } }
+                        kind-key := FocusScope {
+                            width: 0px;
+                            key-pressed(event) => { if event.text == Key.Space || event.text == Key.Return { root.backup-layout = i == 0; return accept; } return reject; }
+                        }
+                    }
+                }
+                UiText { text: root.backup-layout ? "Cannot recover deleted files. Reverses matching recorded moves and restores folder structure." : "Choose a location with enough space for copies of eligible files."; color: Theme.warning; font-size: 10px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    backup-location := Field { text: Store.snapshot-parent; placeholder: "Choose backup folder"; horizontal-stretch: 1; edited(value) => { Store.snapshot-parent = value; } }
+                    TextButton { text: "Browse"; icon: Icons.folder; clicked => { Actions.snapshot-picker-open(false); } }
+                    TextButton { text: "Create point"; positive: true; enabled: (Store.scan-state == 2 || Store.scan-state == 3) && backup-location.value != ""; clicked => { Actions.snapshot-create(backup-location.value, root.backup-layout); } }
+                }
+            }
+            if root.recovery-tab && Store.tool-phase != 3 : VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    location := Field { text: Store.snapshot-path; placeholder: "Saved .ghoghnoos-snapshot folder"; horizontal-stretch: 1; edited(value) => { Store.snapshot-path = value; Actions.snapshot-path-edited(); } }
+                    TextButton { text: "Browse"; icon: Icons.folder; clicked => { Actions.snapshot-picker-open(true); } }
+                    TextButton { text: "Review"; positive: true; enabled: location.value != ""; clicked => { Actions.snapshot-review(location.value); } }
+                }
+                if Store.tool-phase != 2 && Store.snapshot-recent.length > 0 : VerticalLayout {
+                    spacing: 4px;
+                    UiText { text: "RECENT RESTORE POINTS"; color: Theme.text-dim; font-size: 9px; }
+                    ListView {
+                        height: 108px;
+                        for entry in Store.snapshot-recent : Rectangle {
+                            height: 50px; border-radius: 8px; background: Theme.card;
+                            HorizontalLayout {
+                                padding: 7px; spacing: 7px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+                                    UiText { text: entry.title + " · " + entry.note; font-size: 11px; overflow: elide; }
+                                    UiText { text: entry.detail; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                                }
+                                TextButton { text: "Load"; clicked => { Actions.snapshot-recent-pick(entry.id); } }
+                            }
+                        }
+                    }
+                }
+            }
+            if Store.tool-phase == 3 : TextButton { text: "Stop"; icon: Icons.stop; clicked => { Actions.tool-stop(); } }
+        }
+        UiText { text: Store.tool-status; color: Theme.text; font-size: 12px; wrap: word-wrap; }
+        if Store.tool-detail != "" : UiText { text: Store.tool-detail; color: Theme.text-dim; font-size: 10px; wrap: word-wrap; }
+        if Store.active-tool == 1 : UiText {
+            text: Store.tool-is-move ? "Move reorganizes the original files. Review each destination before confirming." : "Copy keeps the original files. Choose Move to reorganize them in place.";
+            color: Theme.text-dim;
+            font-size: 10px;
+            wrap: word-wrap;
+        }
+        if Store.active-tool == 1 && Store.tool-is-move && Store.tool-phase != 3 : TextButton {
+            text: "Create a restore point first"; icon: Icons.lock; clicked => { Actions.open-tool(5); }
+        }
+        if Store.active-tool == 1 && Store.tool-is-move : UiText {
+            text: "Moves across drives keep a recovery copy in the source folder. The result lists its path.";
+            color: Theme.text-dim;
+            font-size: 10px;
+            wrap: word-wrap;
+        }
+        if Store.tool-phase == 1 : HorizontalLayout {
+            spacing: 8px;
+            TextButton { text: "Stop check"; icon: Icons.stop; clicked => { Actions.tool-stop(); } }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for entry in Store.tool-rows : DetailRow { entry: entry; }
+        }
+        if Store.active-tool == 1 && Store.tool-can-run : HorizontalLayout {
+            alignment: end;
+            spacing: 7px;
+            if root.confirm : TextButton { text: "Cancel"; clicked => { root.confirm = false; } }
+            TextButton {
+                positive: !Store.tool-is-move;
+                danger: Store.tool-is-move;
+                text: root.confirm ? (Store.tool-is-move ? "Confirm move" : "Confirm copy") : (Store.tool-is-move ? "Move ready items" : "Copy ready items");
+                clicked => {
+                    if root.confirm { Actions.tool-execute(); }
+                    else { root.confirm = true; }
+                }
+            }
+        }
+        if Store.active-tool == 5 && root.recovery-tab && Store.tool-can-run : UiText {
+            text: "Layout restore recreates missing folders and removes only verified empty app-created folders. New or changed files are kept.";
+            color: Theme.warning; font-size: 10px; wrap: word-wrap;
+        }
+        if Store.active-tool == 5 && root.recovery-tab && Store.tool-can-run : HorizontalLayout {
+            alignment: end; spacing: 7px;
+            if root.confirm : TextButton { text: "Cancel"; clicked => { root.confirm = false; } }
+            if !root.confirm && !Store.snapshot-layout-only : TextButton { text: "Copy missing originals"; clicked => { root.restore-layout = false; root.confirm = true; } }
+            TextButton { text: root.confirm ? (root.restore-layout ? "Confirm layout restore" : "Confirm copy restore") : "Restore layout"; positive: true; clicked => { if root.confirm { Actions.snapshot-restore(root.restore-layout); } else { root.restore-layout = true; root.confirm = true; } } }
+        }
+        if Store.active-tool == 3 && Store.tool-can-up : TextButton {
+            text: "Add other copies to plan";
+            icon: Icons.folder-plus;
+            clicked => { Actions.tool-stage-copies(0); }
+        }
+        if Store.active-tool == 4 && !Store.scan-all-drives && Store.tool-detail != "" : TextButton {
+            text: "Explore this folder";
+            icon: Icons.folder;
+            clicked => { Actions.tool-explore(-1); }
+        }
+    }
+    if Store.snapshot-picker-mode > 0 : SnapshotPicker { x: 0px; y: 0px; width: root.width; height: root.height; }
+
+}

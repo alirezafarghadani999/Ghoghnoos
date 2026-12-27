@@ -17,9 +17,9 @@ export component TemplatesView inherits Rectangle {
             spacing: 8px;
             VerticalLayout {
                 horizontal-stretch: 1;
+                min-width: 0px;
                 spacing: 2px;
-                UiText { text: "Templates"; font-size: 15px; }
-                UiText { text: "Ready-made structures. Tweak them or build your own."; font-size: 9px; color: Theme.text-faint; overflow: elide; }
+                UiText { text: "Ready-made structures. Tweak them or build your own."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
             }
             TextButton {
                 text: "New";
@@ -35,6 +35,7 @@ export component TemplatesView inherits Rectangle {
                 index: i;
                 template: t;
                 clicked => { Actions.template-select(t.id); }
+                remove => { Actions.template-remove(t.id); }
             }
         }
     }

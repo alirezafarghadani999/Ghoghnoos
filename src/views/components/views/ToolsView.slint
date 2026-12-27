@@ -1,0 +1,71 @@
+import { ScrollView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon, TextButton } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+component ToolCard inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <string> glyph;
+    in property <bool> enabled: true;
+    callback open();
+    height: 64px;
+    border-radius: 9px;
+    border-width: key.has-focus ? 1px : 0px;
+    border-color: Theme.selected-border;
+    background: pointer.has-hover ? Theme.card-hover : transparent;
+    opacity: root.enabled ? 1 : 0.6;
+    animate background, border-color { duration: Store.reduce-motion ? 1ms : 180ms; }
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { if root.enabled { root.open(); } }
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 9px;
+        cross-axis-alignment: center;
+        Icon { glyph: 17px; d: root.glyph; tint: Theme.text; }
+        VerticalLayout {
+            min-width: 0px;
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            UiText { text: root.title; font-size: 12px; }
+            UiText { text: root.description; font-size: 10px; wrap: word-wrap; color: Theme.text-dim; }
+        }
+        Icon { d: Icons.chevron; glyph: 12px; tint: Theme.text-dim; }
+    }
+    pointer := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { key.focus(); root.open(); }
+    }
+    key := FocusScope {
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space { root.open(); return accept; }
+            return reject;
+        }
+    }
+}
+
+export component ToolsView inherits Rectangle {
+    ScrollView {
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        VerticalLayout {
+            width: max(0px, root.width - 12px);
+            alignment: start;
+            padding: 12px;
+            spacing: 4px;
+            UiText { text: "MANAGE"; font-size: 10px; color: Theme.text-dim; }
+            ToolCard { title: "Projects"; description: "Create or switch a plan for the current scope."; glyph: Icons.template; enabled: Store.drives.length > 0; open => { Actions.open-tool(2); } }
+            ToolCard { title: "Space map"; description: Store.scan-all-drives ? "Choose a single drive or folder to use Space map." : "See where the scanned files take up space."; glyph: Icons.drive; enabled: Store.drives.length > 0 && !Store.scan-all-drives; open => { Actions.open-tool(4); } }
+            ToolCard { title: "Identical files"; description: "Compare file contents after a source scan."; glyph: Icons.files; enabled: Store.drives.length > 0; open => { Actions.open-tool(3); } }
+            UiText { text: "PROTECT & APPLY"; font-size: 10px; color: Theme.text-dim; }
+            ToolCard { title: "Time Machine"; description: "Save paths only or a full backup; load restore points."; glyph: Icons.lock; enabled: Store.scan-state != 0; open => { Actions.open-tool(5); } }
+            ToolCard { title: "Protected transfer"; description: "Check the plan and choose Copy or Move."; glyph: Icons.lock; enabled: Store.ws-total-items > 0 || Store.ws-nav-folders.length > 0; open => { Actions.open-tool(1); } }
+        }
+    }
+}

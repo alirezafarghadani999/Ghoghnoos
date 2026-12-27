@@ -1,62 +1,59 @@
 import { Store } from "../../store.slint";
 import { Theme } from "../../theme.slint";
-import { UiText, Spinner } from "../common.slint";
+import { UiText, Spinner, TextButton, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
 
 export component Header inherits Rectangle {
-    Rectangle {
+    callback open-help();
+    callback open-scope();
+    callback toggle-source();
+    callback toggle-board();
+    in property <bool> board-visible: true;
+    in property <bool> board-required: false;
+    in property <bool> source-visible;
+    in property <bool> guide-active;
+    clip: true;
+    background: Theme.panel;
 
-        x: -2px;
-        y: -1px;
-        width: root.width + 4px;
-        height: 51px;
-        background: #111111;
-        border-color: #3C3C3C;
-        border-width: 1px;
-
-    }
-
-    Text {
-        x:25px;
-        y:10px;
-        font-family: "Jacquarda Bastarda 9";
-        font-size: 20px;
-        color: #ffffff;
-        text: "Ghoghnoos";
-    }
-
-    // scan status (right side of the header)
-    Rectangle {
-        x: root.width - 400px - 22px;
-        y: 0;
-        width: 400px;
-        height: 49px;
-        opacity: Store.scan-text != "" ? 1 : 0;
-        animate opacity { duration: Store.reduce-motion ? 1ms : 250ms; }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: end;
-            if Store.scan-state == 1 : Spinner { y: (parent.height - self.height) / 2; }
-            UiText {
-                text: Store.scan-text;
-                font-size: 10px;
-                color: Theme.text-dim;
-            }
+    HorizontalLayout {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        padding-left: 20px; padding-right: 20px;
+        spacing: 14px;
+        cross-axis-alignment: center;
+        Text {
+            text: "Ghoghnoos";
+            font-family: "Jacquarda Bastarda 9";
+            font-size: 24px;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
         }
+        Rectangle { width: 1px; height: 23px; background: Theme.divider; }
+        if Store.scan-state == 1 : Spinner { }
+        UiText {
+            text: Store.scan-text == "" ? "Ready to organize" : Store.scan-text;
+            color: Store.scan-state == 3 ? Theme.warning : Theme.text-dim;
+            font-size: 11px;
+            min-width: 0px;
+            overflow: elide;
+            horizontal-alignment: right;
+            horizontal-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 4px; horizontal-stretch: 0; cross-axis-alignment: center;
+            TextButton { width: 106px; text: root.source-visible ? "Hide source" : "Show source"; enabled: !Store.scope-picking-folder; clicked => { root.toggle-source(); } }
+            TextButton { width: 106px; text: root.board-visible ? "Hide board" : "Show board"; positive: !root.board-visible; enabled: !root.board-required; clicked => { root.toggle-board(); } }
+        }
+        TextButton { width: 124px; text: Store.scope-kind == 0 ? "Choose scope" : "Change scope"; positive: true; enabled: Store.active-tool == 0; clicked => { root.open-scope(); } }
+        TextButton { width: 108px; text: root.guide-active ? "Hide guide" : "Guide"; icon: Icons.info; clicked => { root.open-help(); } }
     }
-
-    // sweeping sliver along the header bottom while scanning
-    Rectangle {
-        x: 0;
-        y: 48px;
-        width: root.width;
-        height: 2px;
+    Rectangle { x: 0px; y: root.height - 1px; width: root.width; height: 1px; background: Theme.border; }
+    if Store.scan-state == 1 : Rectangle {
+        x: 0px; y: root.height - 2px; width: root.width; height: 2px;
         clip: true;
-        opacity: Store.scan-state == 1 ? 1 : 0;
-        animate opacity { duration: Store.reduce-motion ? 1ms : 300ms; }
         Rectangle {
-            width: 140px;
-            height: 2px;
-            background: @linear-gradient(90deg, #FFFFFF00 0%, #FFFFFF 50%, #FFFFFF00 100%);
+            width: 140px; height: 2px;
+            background: @linear-gradient(90deg, #86E6B100 0%, #86E6B1 50%, #86E6B100 100%);
             x: Store.reduce-motion ? 0px : -140px + (parent.width + 140px) * mod(animation-tick() / 1.6s, 1);
         }
     }

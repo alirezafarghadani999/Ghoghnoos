@@ -1,0 +1,225 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Store, Actions } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { GuideHint } from "GuideHint.slint";
+import { UiText, TextButton, Chip, Icon } from "../common.slint";
+
+import { Icons } from "../icons.slint";
+
+component MetricCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> accent: Theme.text;
+    height: 66px; horizontal-stretch: 1; min-width: 0px;
+    border-radius: 10px; border-width: 1px; border-color: Theme.border; background: Theme.card;
+    VerticalLayout {
+        padding: 9px; spacing: 3px;
+        UiText { text: root.label; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+        UiText { text: root.value; font-size: 21px; color: root.accent; overflow: elide; }
+    }
+}
+component MissionRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> done;
+    in property <bool> current;
+    in property <string> action;
+    in property <bool> enabled: true;
+    callback chosen();
+    height: 55px; border-radius: 9px; border-width: 1px;
+    border-color: root.current ? Theme.success : Theme.border;
+    background: root.current ? Theme.success-bg : Theme.card;
+    HorizontalLayout {
+        padding: 8px; spacing: 9px; cross-axis-alignment: center;
+        Rectangle {
+            width: 28px; height: 28px; border-radius: 8px;
+            background: root.done || root.current ? Theme.success-bg : Theme.hover;
+            Icon { d: root.done ? Icons.check : Icons.chevron; tint: root.done || root.current ? Theme.success : Theme.text-dim; glyph: 14px; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; spacing: 2px;
+            UiText { text: root.title; font-size: 12px; color: root.current ? Theme.success : Theme.text; overflow: elide; }
+            UiText { text: root.detail; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+        }
+        TextButton { text: root.action; enabled: root.enabled; positive: root.current; clicked => { root.chosen(); } }
+    }
+}
+
+export component ExperienceView inherits Rectangle {
+    in-out property <int> mode: 0;
+    callback close();
+    property <bool> scanned: Store.scan-state == 2 && Store.experience-total > 0;
+    property <bool> planned: Store.ws-total-items > 0;
+    property <bool> disk-history: false;
+    background: Theme.bg;
+    clip: true;
+    TouchArea { }
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        HorizontalLayout {
+            UiText { text: "MISSION CONTROL"; color: #9EE6C0; font-size: 16px; horizontal-stretch: 1; overflow: elide; }
+            TextButton { text: "Back to board"; clicked => { root.close(); } }
+        }
+        UiText { text: Store.scope-label; font-size: 11px; color: Theme.text-dim; overflow: elide; }
+        Rectangle {
+            height: 116px;
+            border-radius: 14px;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 5px;
+                HorizontalLayout {
+                    UiText { text: Store.experience-score < 0 ? "—" : "" + Store.experience-score + "%"; font-size: 30px; color: #A7F3C8; }
+                    VerticalLayout {
+                        horizontal-stretch: 1; min-width: 0px;
+                        UiText { text: "Planning progress"; font-size: 14px; }
+                        UiText { text: Store.scan-state == 1 ? "Scanning · provisional" : "Eligible scanned files staged on this board"; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                    }
+                }
+                Rectangle {
+                    height: 7px;
+                    border-radius: 4px;
+                    background: Theme.track;
+                    clip: true;
+                    Rectangle { width: parent.width * max(0, Store.experience-score) / 100; background: #91E6B4; border-radius: 4px; animate width { duration: Store.reduce-motion ? 1ms : 500ms; easing: ease-out; } }
+                }
+                UiText { text: Store.experience-total == 0 ? "Scan a folder or drive to begin" : Store.experience-score == 100 ? "Milestone reached · all scanned files planned" : "Scope: " + Store.experience-total + "  /  Unplanned: " + (Store.experience-total - Store.experience-arranged); font-size: 11px; color: #B5D9C3; overflow: elide; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            for label[i] in ["Overview", "Collections", "Graph", "History"] : Chip { label: label; selected: root.mode == i; clicked => { root.mode = i; if i == 3 && root.disk-history { Actions.load-move-history(); } } }
+        }
+        if Store.guide-visible : GuideHint {
+            heading: root.mode == 0 ? "MISSION CONTROL / NEXT STEP" : (root.mode == 1 ? "COLLECTIONS / SUGGESTIONS" : (root.mode == 2 ? "GRAPH / YOUR BOARD" : "HISTORY / PLAN EDITS"));
+            instruction: root.mode == 0 ? "Follow the highlighted mission, or choose any tool. Your files stay put until you confirm a transfer." : (root.mode == 1 ? "Browse a category or stage suggested files. Nothing moves yet." : (root.mode == 2 ? "Select a folder node to open it on the board." : "Undo edits here; use Time Machine for completed transfers."));
+        }
+        if root.mode == 0 : ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            VerticalLayout {
+                width: max(0px, root.width - 48px);
+                alignment: start; spacing: 9px;
+                UiText { text: "YOUR NEXT MOVE"; font-size: 10px; color: Theme.success; }
+                MissionRow { title: "01 / Explore your files"; detail: Store.scan-state == 1 ? "Scan in progress" : (root.scanned ? "Inventory ready" : "Choose a scope and finish scanning"); done: root.scanned; current: !root.scanned; action: "Explore"; chosen => { Actions.select-view(0); root.close(); } }
+                MissionRow { title: "02 / Build your plan"; detail: root.planned ? Store.ws-total-items + " items on the board" : "Browse smart suggestions or add files yourself"; done: root.planned; current: root.scanned && !root.planned; action: "Collections"; chosen => { root.mode = 1; } }
+                MissionRow { title: "03 / Protect your progress"; detail: "Create a layout snapshot or full backup before moving"; action: "Time Machine"; enabled: Store.scan-state != 0; chosen => { Actions.open-tool(5); } }
+                MissionRow { title: "04 / Review safely"; detail: Store.ws-clashes > 0 ? Store.ws-clashes + " conflicts to resolve" : "Check destinations and choose Copy or Move"; done: !root.planned && (Store.session-moved > 0 || Store.session-copied > 0) && Store.session-issues == 0; current: root.planned; action: "Review"; enabled: root.planned; chosen => { root.close(); Actions.open-tool(1); } }
+                UiText { text: "DIGITAL HEALTH / ORGANIZATION SIGNALS"; font-size: 10px; color: Theme.text-dim; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MetricCard { label: "Loose at scope root"; value: "" + Store.experience-loose; }
+                    MetricCard { label: "Plan conflicts"; value: "" + Store.ws-clashes; accent: Store.ws-clashes > 0 ? Theme.danger : Theme.success; }
+                    MetricCard { label: "Unplanned scanned"; value: "" + max(0, Store.experience-total - Store.experience-arranged); }
+                }
+                UiText { text: Store.experience-partial ? "Partial inventory · results may omit protected or unreadable files." : "These are organization signals, not a disk health or security score."; color: Store.experience-partial ? Theme.warning : Theme.text-dim; font-size: 10px; wrap: word-wrap; }
+                UiText { text: "SESSION SUMMARY / ACTUAL OPERATIONS"; font-size: 10px; color: Theme.text-dim; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MetricCard { label: "Moved items"; value: "" + Store.session-moved; accent: Theme.success; }
+                    MetricCard { label: "Copied items"; value: "" + Store.session-copied; }
+                    MetricCard { label: "Skipped / failed"; value: "" + Store.session-issues; accent: Store.session-issues > 0 ? Theme.danger : Theme.text; }
+                }
+                if Store.session-has-transfer : Rectangle {
+                    height: 66px; border-radius: 10px; background: Theme.card;
+                    HorizontalLayout {
+                        padding: 9px; spacing: 12px;
+                        VerticalLayout { horizontal-stretch: 1; UiText { text: "BEFORE / last transfer"; color: Theme.text-dim; font-size: 10px; } UiText { text: Store.session-before + " plan items"; font-size: 17px; } }
+                        Icon { d: Icons.chevron; tint: Theme.success; }
+                        VerticalLayout { horizontal-stretch: 1; UiText { text: "AFTER / remaining"; color: Theme.text-dim; font-size: 10px; } UiText { text: Store.session-after + " plan items"; color: Theme.success; font-size: 17px; } }
+                    }
+                }
+                UiText { text: "MILESTONES"; color: Theme.text-dim; font-size: 10px; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MetricCard { label: "First plan"; value: root.planned || Store.session-moved > 0 || Store.session-copied > 0 ? "Unlocked" : "Not yet"; accent: root.planned || Store.session-moved > 0 || Store.session-copied > 0 ? Theme.success : Theme.text-dim; }
+                    MetricCard { label: "First move"; value: Store.session-moved > 0 ? "Unlocked" : "Not yet"; accent: Store.session-moved > 0 ? Theme.success : Theme.text-dim; }
+                }
+                UiText { text: "Session metrics count operations, including folder moves as one item. They reset when you change scope or restart."; font-size: 10px; color: Theme.text-dim; wrap: word-wrap; }
+            }
+        }
+        if root.mode == 1 : VerticalLayout {
+            spacing: 6px;
+            UiText { text: "Browse without moving files, or stage up to 250 suggestions per click."; font-size: 11px; color: Theme.text-dim; wrap: word-wrap; }
+            ListView {
+                for row in Store.experience-collections : Rectangle {
+                    height: 65px;
+                    border-radius: 9px;
+                    background: Theme.card;
+                    VerticalLayout {
+                        padding: 7px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                UiText { text: row.title; font-size: 13px; overflow: elide; }
+                                UiText { text: row.detail; font-size: 10px; color: Theme.text-dim; overflow: elide; }
+                            }
+                            TextButton { text: "Browse"; clicked => { Actions.browse-category(row.id); root.close(); } }
+                            TextButton { text: "Stage " + min(250, row.status); enabled: row.status > 0 && Store.scan-state != 1; clicked => { Actions.suggest-category(row.id); } }
+                        }
+                        Rectangle { height: 4px; background: Theme.track; border-radius: 2px; Rectangle { width: parent.width * row.ratio; background: #91E6B4; animate width { duration: Store.reduce-motion ? 1ms : 400ms; } } }
+                    }
+                }
+            }
+        }
+        if root.mode == 2 : VerticalLayout {
+            spacing: 6px;
+            UiText { text: "Live destination tree · select a node to open it"; font-size: 11px; color: Theme.text-dim; }
+            TextButton { text: "Root / " + Store.ws-project-name; clicked => { Actions.ws-open(0); root.close(); } }
+            ListView {
+                for folder in Store.ws-nav-folders : Rectangle {
+                    height: 42px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        Rectangle { width: min(120px, folder.depth * 15px); }
+                        Rectangle { width: 18px; Rectangle { x: 2px; width: 1px; height: parent.height; background: #456B55; } Rectangle { x: 2px; y: parent.height / 2; width: 16px; height: 1px; background: #456B55; } }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 8px;
+                            background: node.has-hover ? Theme.hover : Theme.card;
+                            animate background { duration: Store.reduce-motion ? 1ms : 180ms; }
+                            HorizontalLayout { padding: 7px; UiText { text: folder.name; horizontal-stretch: 1; overflow: elide; } UiText { text: folder.count-text; color: #9EE6C0; font-size: 10px; } UiText { text: folder.size-text; color: Theme.text-dim; font-size: 10px; } }
+                            node := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Actions.ws-open(folder.id); root.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+        if root.mode == 3 : VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: start; spacing: 6px;
+                Chip { label: "Plan edits"; selected: !root.disk-history; clicked => { root.disk-history = false; } }
+                Chip { label: "Disk moves"; selected: root.disk-history; clicked => { root.disk-history = true; Actions.load-move-history(); } }
+            }
+            UiText { text: root.disk-history ? Store.experience-moves-status : "Session revisions · plan edits only, not completed transfers"; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+            HorizontalLayout {
+                if !root.disk-history : TextButton { text: "Previous"; enabled: Store.ws-can-undo; clicked => { Actions.ws-history(false); } }
+                if !root.disk-history : TextButton { text: "Next"; enabled: Store.ws-can-redo; clicked => { Actions.ws-history(true); } }
+                TextButton { text: "Time Machine"; positive: true; enabled: Store.scan-state != 0; clicked => { Actions.open-tool(5); } }
+            }
+            if root.disk-history : ListView {
+                for row in Store.experience-moves : Rectangle {
+                    height: 55px; border-radius: 8px; background: Theme.card;
+                    VerticalLayout {
+                        padding: 8px; spacing: 3px;
+                        UiText { text: "From: " + row.title; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+                        UiText { text: "To: " + row.detail; color: Theme.success; font-size: 11px; overflow: elide; }
+                    }
+                }
+            }
+            if !root.disk-history : ListView {
+                for row in Store.experience-history : Rectangle {
+                    height: 42px;
+                    background: Theme.card;
+                    border-radius: 7px;
+                    HorizontalLayout { padding: 8px; UiText { text: row.title; horizontal-stretch: 1; overflow: elide; } UiText { text: row.detail; color: Theme.text-dim; font-size: 11px; overflow: elide; } }
+                }
+            }
+        }
+    }
+}

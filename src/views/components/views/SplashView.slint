@@ -1,0 +1,51 @@
+import { Store } from "../../store.slint";
+import { Theme } from "../../theme.slint";
+import { UiText, Icon } from "../common.slint";
+import { Icons } from "../icons.slint";
+
+export component SplashView inherits Rectangle {
+    background: Theme.bg;
+    visible: self.opacity > 0.01;
+    opacity: Store.starting ? 1 : 0;
+    animate opacity { duration: Store.reduce-motion ? 1ms : 410ms; easing: ease-out; }
+    TouchArea { }
+
+    VerticalLayout {
+        alignment: center;
+        cross-axis-alignment: center;
+        spacing: 15px;
+
+        Rectangle {
+            width: 70px;
+            height: 70px;
+            border-radius: 20px;
+            background: Theme.card;
+            border-width: 1px;
+            border-color: Theme.selected-border;
+            transform-scale: Store.reduce-motion || !Store.starting ? 1 : 1 + 0.042 * sin(360deg * animation-tick() / 1.4s);
+            Icon { d: Icons.template; glyph: 32px; tint: Theme.text; }
+        }
+        Text {
+            text: "Ghoghnoos";
+            color: Theme.text;
+            font-family: "Jacquarda Bastarda 9";
+            font-size: 41px;
+            horizontal-alignment: center;
+        }
+        UiText { text: "Opening workspace"; font-size: 11px; color: Theme.text-dim; horizontal-alignment: center; }
+        Rectangle {
+            width: 126px;
+            height: 3px;
+            border-radius: 2px;
+            background: Theme.track;
+            clip: true;
+            Rectangle {
+                width: 39px;
+                height: parent.height;
+                border-radius: 2px;
+                background: Theme.text;
+                x: Store.reduce-motion || !Store.starting ? 43px : -39px + (parent.width + 39px) * mod(animation-tick() / 0.9s, 1);
+            }
+        }
+    }
+}

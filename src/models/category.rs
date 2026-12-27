@@ -57,8 +57,11 @@ impl Category {
         Category::ALL.iter().copied().find(|c| c.key() == key)
     }
 
-    /// `ext` must be lower-case and without the dot.
+    /// Classify extensions regardless of case or leading dot.
     pub fn from_ext(ext: &str) -> Category {
+        let ext = ext.trim_start_matches('.');
+        let normalized;
+        let ext = if ext.bytes().any(|b| b.is_ascii_uppercase()) { normalized = ext.to_ascii_lowercase(); normalized.as_str() } else { ext };
         match ext {
             "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "svg" | "heic" | "heif" | "tif"
             | "tiff" | "ico" | "raw" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "jfif" => {
@@ -88,5 +91,14 @@ impl Category {
             "ttf" | "otf" | "woff" | "woff2" | "fon" => Category::Fonts,
             _ => Category::Other,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn executable_extensions_are_apps() {
+        for ext in ["exe", "EXE", ".Exe", "msi", "MSIX"] { assert_eq!(Category::from_ext(ext), Category::Apps); }
     }
 }

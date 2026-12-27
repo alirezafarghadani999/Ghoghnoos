@@ -4,6 +4,12 @@ import { Header } from "components/views/Header.slint";
 import { ContextView } from "components/views/ContextView.slint";
 import { MenuBar } from "components/views/MenuBar.slint";
 import { WorkspaceView } from "components/views/WorkspaceView.slint";
+import { PreviewView } from "components/views/PreviewView.slint";
+import { SplashView } from "components/views/SplashView.slint";
+import { ScopeChooser } from "components/views/ScopeChooser.slint";
+import { GuideBar } from "components/views/GuideBar.slint";
+import { Theme } from "theme.slint";
+import { UiText } from "components/common.slint";
 import { Store, Actions } from "store.slint";
 
 // Globals + structs the Rust side needs.
@@ -12,31 +18,154 @@ export { Store, Actions }
 export component Dashboard inherits Window {
     title: "Ghoghnoos";
     background: #0C0C0C;
-    min-width: 900px;
+    default-font-family: "ABeeZee";
+    default-font-size: 12px;
+    min-width: 1024px;
     min-height: 580px;
     preferred-width: 1280px;
     preferred-height: 800px;
 
-    Header { }
+    property <bool> guide-active: !Store.guide-seen;
+    changed guide-active => { Store.guide-visible = root.guide-active; }
+    property <bool> scope-open: true;
+    property <bool> destination-confirmed: false;
+    property <int> active-target: Store.target-drive;
+    property <string> active-scope: Store.scope-label;
+    changed active-target => { root.destination-confirmed = false; }
+    changed active-scope => { root.destination-confirmed = false; }
+    property <length> top-height: root.guide-active ? 134px : 56px;
+    // A hidden board is still the same plan, not a second workspace.
+    property <bool> board-hidden: false;
+    property <bool> board-required: Store.active-tool > 0 || Store.editing || Store.scope-picking-folder;
+    property <bool> board-visible: !root.board-hidden || root.board-required;
+    property <bool> source-visible: !Store.focus-mode || !root.board-visible || Store.scope-picking-folder;
+    changed board-visible => { if !root.board-visible { Store.focus-mode = false; } }
+    property <length> preferred-source-width: 360px;
+    property <length> source-limit: max(320px, root.width - 72px - 8px - 620px);
+    property <length> source-width: !root.source-visible ? 0px : (!root.board-visible ? root.width - 72px : clamp(root.preferred-source-width, 320px, root.source-limit));
+    property <length> splitter-width: root.source-visible && root.board-visible ? 8px : 0px;
+    property <length> board-x: 72px + root.source-width + root.splitter-width;
+    property <length> board-width: root.board-visible ? root.width - root.board-x : root.width - 72px;
+    public function show-board() { root.board-hidden = false; }
+    public function toggle-board() {
+        if !root.board-required {
+            if root.board-visible { Store.focus-mode = false; root.board-hidden = true; }
+            else { root.board-hidden = false; }
+        }
+    }
+    public function toggle-source() {
+        if !Store.scope-picking-folder {
+            if !root.board-visible { root.board-hidden = false; Store.focus-mode = true; }
+            else { Store.focus-mode = root.source-visible; }
+        }
+    }
+    property <int> active-view: Store.view-id;
+    changed active-view => { Store.focus-mode = false; }
+    property <bool> picking-scope: Store.scope-picking-folder;
+    changed picking-scope => { if root.picking-scope { Store.focus-mode = false; } }
+    Header {
+        x: 0px; y: 0px; width: root.width; height: 56px;
+        guide-active: root.guide-active;
+        source-visible: root.source-visible;
+        board-visible: root.board-visible;
+        board-required: root.board-required;
+        toggle-source => { root.toggle-source(); }
+        toggle-board => { root.toggle-board(); }
+        open-help => {
+            if root.guide-active { root.guide-active = false; Actions.dismiss-guide(); }
+            else { root.guide-active = true; root.destination-confirmed = false; }
+        }
+        open-scope => { root.scope-open = true; }
+    }
+    if root.guide-active : GuideBar {
+        x: 0px; y: 56px; width: root.width; height: 78px;
+        destination-confirmed <=> root.destination-confirmed;
+        board-visible: root.board-visible;
+        reveal-board => { root.show-board(); }
+        choose-scope => { root.scope-open = true; }
+        finish => { root.guide-active = false; Actions.dismiss-guide(); }
+    }
 
     MenuBar {
         x: 0;
-        y: 49px;
+        y: root.top-height;
         width: 72px;
-        height: root.height - 49px;
+        height: root.height - root.top-height;
     }
 
     ContextView {
+        visible: root.source-visible;
+        board-hidden: !root.board-visible;
+        reveal-board => { root.show-board(); }
+        guide-highlight: root.guide-active && Store.active-tool == 0 && (Store.scope-picking-folder || (root.destination-confirmed && Store.ws-total-items == 0 && Store.scan-state > 0));
         x: 72px;
-        y: 49px;
-        width: 320px;
-        height: root.height - 49px;
+        y: root.top-height;
+        width: root.source-visible ? root.source-width : clamp(root.preferred-source-width, 320px, root.source-limit);
+        height: root.height - root.top-height;
     }
 
+    if root.source-visible && Store.active-tool > 0 : Rectangle {
+        x: 72px; y: root.top-height; width: root.source-width; height: root.height - root.top-height;
+        background: #0C0C0C88;
+        TouchArea { }
+    }
+    if root.source-visible && root.board-visible : Rectangle {
+        x: 72px + root.source-width; y: root.top-height;
+        width: root.splitter-width; height: root.height - root.top-height;
+        background: splitter.has-hover || splitter.pressed ? Theme.success-bg : Theme.bg;
+        Rectangle { width: 1px; height: parent.height; x: (parent.width - self.width) / 2; background: splitter.has-hover || splitter.pressed ? Theme.success : Theme.border; }
+        Rectangle { width: 3px; height: 36px; border-radius: 2px; background: splitter.has-hover || splitter.pressed ? Theme.success : Theme.text-dim; }
+        splitter := TouchArea {
+            mouse-cursor: MouseCursor.col-resize;
+            moved => {
+                if self.pressed { root.preferred-source-width = clamp(root.source-width + self.mouse-x - self.pressed-x, 320px, root.source-limit); }
+            }
+        }
+    }
     WorkspaceView {
-        x: 392px;
-        y: 49px;
-        width: root.width - 392px;
-        height: root.height - 49px;
+        choose-scope => { root.scope-open = true; }
+        guide-target: root.guide-active && Store.active-tool == 0 && Store.scan-state > 0 && !Store.scope-picking-folder && !root.destination-confirmed;
+        visible: root.board-visible;
+        x: root.board-visible ? root.board-x : 72px;
+        y: root.top-height;
+        width: root.board-width;
+        height: root.height - root.top-height;
+    }
+    // Global feedback also works when the board is hidden.
+    Rectangle {
+        property <bool> up: Store.toast-visible;
+        width: min((root.board-visible ? root.board-width : root.source-width) - 40px, max(160px, toast-text.preferred-width + 36px));
+        height: 36px;
+        visible: self.opacity > 0.01;
+        x: (root.board-visible ? root.board-x : 72px) + ((root.board-visible ? root.board-width : root.source-width) - self.width) / 2;
+        y: self.up ? root.height - 74px : root.height + 6px;
+        opacity: self.up ? 1 : 0;
+        animate y { duration: Store.reduce-motion ? 1ms : 340ms; easing: ease-out; }
+        animate opacity { duration: Store.reduce-motion ? 1ms : 260ms; }
+        border-radius: 17px;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        background: #181818F2;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #000000AA;
+        toast-text := UiText {
+            text: Store.toast-text;
+            font-size: 11px;
+            horizontal-alignment: center;
+            width: parent.width - 24px;
+            x: 12px;
+            overflow: elide;
+        }
+    }
+    if root.scope-open && !Store.starting && Store.active-tool == 0 : ScopeChooser {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        close => { root.scope-open = false; root.destination-confirmed = false; }
+    }
+    if Store.preview-open : PreviewView { x: 0px; y: 0px; width: root.width; height: root.height; }
+    SplashView {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
     }
 }

@@ -2,7 +2,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Store, Actions } from "../../store.slint";
 import { Theme } from "../../theme.slint";
-import { UiText, Icon, Toggle, TextButton } from "../common.slint";
+import { UiText, Icon, Toggle, TextButton, Chip } from "../common.slint";
 import { Icons } from "../icons.slint";
 
 component SettingRow inherits Rectangle {
@@ -12,7 +12,7 @@ component SettingRow inherits Rectangle {
 
     callback changed();
 
-    height: 58px;
+    height: 76px;
     horizontal-stretch: 1;
     min-width: 0px;
 
@@ -32,15 +32,15 @@ component SettingRow inherits Rectangle {
 
             UiText {
                 text: root.title;
-                font-size: 11px;
+                font-size: 12px;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
             }
 
             UiText {
                 text: root.detail;
-                font-size: 9px;
-                color: Theme.text-faint;
+                font-size: 10px;
+                color: Theme.text-dim;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
             }
@@ -61,6 +61,8 @@ component SettingRow inherits Rectangle {
 
 export component SettingsView inherits Rectangle {
 
+    property <bool> confirm-reset: false;
+
     ScrollView {
         width: root.width;
         height: root.height;
@@ -69,7 +71,7 @@ export component SettingsView inherits Rectangle {
         vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
 
         VerticalLayout {
-            width: root.width;
+            width: max(0px, root.width - 12px);
 
             padding-left: 16px;
             padding-right: 16px;
@@ -78,44 +80,11 @@ export component SettingsView inherits Rectangle {
 
             spacing: 12px;
 
-            // HEADER
-            VerticalLayout {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                spacing: 4px;
-
-                UiText {
-                    text: "Preferences";
-                    font-size: 17px;
-                }
-
-                UiText {
-                    text: "Shape the workspace around the way you organize files.";
-                    font-size: 9px;
-                    color: Theme.text-faint;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                }
-            }
-
             // NAVIGATION
             UiText {
                 text: "NAVIGATION";
                 font-size: 9px;
                 color: Theme.text-faint;
-            }
-
-            SettingRow {
-                title: "Workspace folders in sidebar";
-                detail: "Show the folders you create as quick links and drop targets.";
-                active: Store.sidebar-folders-visible;
-
-                changed => {
-                    Actions.set-preference(
-                        0,
-                        !Store.sidebar-folders-visible
-                    );
-                }
             }
 
             SettingRow {
@@ -190,6 +159,35 @@ export component SettingsView inherits Rectangle {
                 }
             }
 
+            SettingRow {
+                title: "Always show row actions";
+                detail: "Keep add and remove controls visible. Preview stays available.";
+                active: Store.show-row-actions;
+                changed => { Actions.set-preference(6, !Store.show-row-actions); }
+            }
+
+            UiText { text: "DEFAULT SORT"; font-size: 9px; color: Theme.text-dim; }
+            UiText { text: "Source files"; font-size: 11px; }
+            FlexboxLayout {
+                spacing: 5px;
+                for label[i] in ["Size", "Newest", "Oldest", "A–Z"] : Chip {
+                    label: label;
+                    compact: true;
+                    selected: Store.default-files-sort == i;
+                    clicked => { Actions.set-default-sort(0, i); }
+                }
+            }
+            UiText { text: "Workspace"; font-size: 11px; }
+            FlexboxLayout {
+                spacing: 5px;
+                for label[i] in ["Name", "Size", "Last added"] : Chip {
+                    label: label;
+                    compact: true;
+                    selected: Store.default-workspace-sort == i;
+                    clicked => { Actions.set-default-sort(1, i); }
+                }
+            }
+
             // FOOTER SPACER
             Rectangle {
                 vertical-stretch: 1;
@@ -197,30 +195,37 @@ export component SettingsView inherits Rectangle {
             }
 
             // FOOTER
-            HorizontalLayout {
+            VerticalLayout {
                 horizontal-stretch: 1;
                 min-width: 0px;
                 spacing: 8px;
-
-                Icon {
-                    d: Icons.info;
-                    glyph: 13px;
-                    tint: Theme.text-faint;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Icon { d: Icons.info; glyph: 13px; tint: Theme.text-faint; }
+                    UiText {
+                        text: "Preferences are saved on this device and restored on next launch.";
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
                 }
-
-                UiText {
-                    text: "Preferences are saved on this device and restored on next launch.";
-                    font-size: 8px;
-                    color: Theme.text-faint;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                }
-
-                TextButton {
-                    text: "Reset";
-
-                    clicked => {
-                        Actions.reset-preferences();
+                HorizontalLayout {
+                    spacing: 6px;
+                    if root.confirm-reset : TextButton {
+                        text: "Cancel";
+                        clicked => { root.confirm-reset = false; }
+                    }
+                    TextButton {
+                        text: root.confirm-reset ? "Confirm reset" : "Restore defaults";
+                        clicked => {
+                            if root.confirm-reset {
+                                Actions.reset-preferences();
+                                root.confirm-reset = false;
+                            } else {
+                                root.confirm-reset = true;
+                            }
+                        }
                     }
                 }
             }

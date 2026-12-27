@@ -1,13 +1,18 @@
 import { TemplateStruct } from "../structs.slint";
 import { Theme } from "../theme.slint";
 import { Store } from "../store.slint";
-import { UiText, Appear } from "common.slint";
+import { Icons } from "icons.slint";
+import { UiText, Appear, IconButton, TextButton } from "common.slint";
 
 export component TemplateCard inherits Appear {
     in property <TemplateStruct> template;
     callback clicked();
+    callback remove();
+    property <bool> confirm-remove: false;
+    property <string> current-name: root.template.name;
+    changed current-name => { root.confirm-remove = false; }
 
-    height: 98px;
+    height: root.confirm-remove ? 112px : 98px;
 
     card := Rectangle {
         x: 6px;
@@ -45,7 +50,6 @@ export component TemplateCard inherits Appear {
             Rectangle {
                 width: bdg.preferred-width + 12px;
                 height: 16px;
-                y: 1px;
                 border-radius: 8px;
                 border-width: 1px;
                 border-color: Theme.border;
@@ -56,8 +60,15 @@ export component TemplateCard inherits Appear {
                     horizontal-alignment: center;
                 }
             }
+            if !root.template.builtin : IconButton { d: Icons.trash; accent: Theme.danger; label: "Remove template"; clicked => { root.confirm-remove = !root.confirm-remove; } }
         }
-        UiText {
+        if root.confirm-remove : HorizontalLayout {
+            spacing: 5px;
+            UiText { text: "Remove template?"; horizontal-stretch: 1; overflow: elide; }
+            TextButton { text: "Cancel"; clicked => { root.confirm-remove = false; } }
+            TextButton { text: "Remove"; danger: true; clicked => { root.confirm-remove = false; root.remove(); } }
+        }
+        if !root.confirm-remove : UiText {
             text: root.template.description;
             font-size: 10px;
             color: Theme.text-dim;
